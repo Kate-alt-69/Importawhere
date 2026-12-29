@@ -3,7 +3,7 @@
  *
  * Presents every discovered mesh, group, or skeleton inside a loaded 3D file so
  * the user can cherry-pick exactly which parts to import into Blockbench, along
- * with scale, texture, and SVG extrusion controls.
+ * with scale and texture controls.
  */
 
 import type { ParsedSceneResult } from '../loaders/loader_dispatcher';
@@ -24,7 +24,7 @@ function escapeHtml(value: string): string {
 /**
  * Opens the interactive Importawhere selection dialog for a parsed Three.js scene.
  */
-export function openSelectiveImportDialog(parsed: ParsedSceneResult): void {
+export function openSelectiveImportDialog(parsed: ParsedSceneResult, defaultScale = 16): void {
 	// Pre-select all meshes and skeletons by default
 	const selectableNodes = parsed.nodes.filter((n) => n.type === 'mesh' || n.type === 'skeleton');
 	const totalTriangles = selectableNodes.reduce((sum, n) => sum + n.triangleCount, 0);
@@ -71,7 +71,7 @@ export function openSelectiveImportDialog(parsed: ParsedSceneResult): void {
 			scale: {
 				label: 'Import Scale (16 = 1 Blender/Three.js meter)',
 				type: 'number',
-				value: 16,
+				value: defaultScale,
 				min: 0.001,
 				max: 1000,
 				step: 1,
@@ -109,7 +109,7 @@ export function openSelectiveImportDialog(parsed: ParsedSceneResult): void {
 			}
 
 			const settings: ConversionSettings = {
-				scale: Number(formResult.scale) || 16,
+				scale: Number(formResult.scale) || defaultScale,
 				selectedUuids,
 				mergeIntoSingleMesh: false,
 				importTextures: Boolean(formResult.importTextures),

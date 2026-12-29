@@ -2,24 +2,31 @@
 
 ## Overview
 
-Importawhere separates **in-plugin parsing** (lightweight Three.js addon loaders bundled under 2 MB) from **native DCC project extraction** (an optional user-installed localhost companion bridge).
+Importawhere separates **in-plugin parsing & exporting** (lightweight Three.js addon loaders and exporters bundled under 2 MB) from **native DCC project extraction** (an optional user-installed localhost companion bridge), governed by a persistent two-tier Settings engine.
 
-## Pipeline Flow
+## Module Architecture
 
-1. **Input Layer (`src/index.ts`, `src/formats.ts`):**
-	Captures files via `Blockbench.import` or `Blockbench.addDragHandler` and looks up the `FormatDescriptor` in `SUPPORTED_FORMATS`.
-2. **Parser Layer (`src/loaders/loader_dispatcher.ts`):**
-	Routes raw `ArrayBuffer` or UTF-8 text into the matching Three.js addon loader (`ColladaLoader`, `USDZLoader`, `TDSLoader`, `LWOLoader`, `VRMLLoader`, `ObjectLoader`, `STLLoader`, `PLYLoader`, `ThreeMFLoader`, `AMFLoader`, `VOXLoader`, `LDrawLoader`, `MD2Loader`, `KMZLoader`, `BVHLoader`, `SVGLoader`, plus `GLTFLoader`, `FBXLoader`, `OBJLoader`).
-	Normalizes every loader's distinct output into a unified `ParsedSceneResult` (`THREE.Group` + `InspectableNode[]`).
-3. **Selection UI (`src/ui/import_dialog.ts`):**
-	Renders an interactive checklist with triangle counts and scale controls so users import only the objects they want.
-4. **Blockbench Writer (`src/converter/three_to_blockbench.ts`):**
-	Applies world transforms, deduplicates vertices, builds Blockbench `Group`, `Mesh`, `MeshFace`, and `Texture` objects, and wraps the entire operation inside `Undo.initEdit` / `Undo.finishEdit`.
-5. **Companion Bridge (`src/bridge/companion_client.ts`):**
-	For `.blend` files, queries `http://127.0.0.1:47291/inspect` (JSON) and `/extract` (binary `.glb`). Zero external scripts or executables are ever downloaded or run by the plugin.
+1. **Format Registry (`src/formats.ts`):**
+	Single source of truth for `IMPORT_FORMAT_OPTIONS` (19 logical import options across 25+ extensions) and `EXPORT_FORMAT_OPTIONS` (9 export options), each tagged with `group`, `isEnvironmental`, and `isLegacy` metadata.
+2. **Settings Engine (`src/settings.ts`):**
+	Persists user configuration in `localStorage` (`importawhere_settings_v2`).
+	Evaluates effective visibility using both high-level category toggles (`haveEnvironmentalImports`, `haveLegacyImportSupport`, `havePrintingFormats`, `haveVoxelFormats`, `haveAnimation2DFormats`, `haveCompanionBridge`, `enableExportOptions`) and individual overrides (`enabledImports[id]`, `enabledExports[id]`).
+3. **Settings UI (`src/ui/settings_dialog.ts`):**
+	Multi-tab Blockbench `Dialog` featuring:
+	- **Options Tab:** Category-level true/false switches, submenu grouping toggle, and default import/export scales.
+	- **Advanced Tab:** Searchable individual checkboxes for every Import and Export option with live badges indicating when a parent Options toggle overrides an item.
+	- **Bridge Tab:** Local companion health checker (`http://127.0.0.1:47291/health`) and GitHub Releases download button.
+4. **Menu & Drag Sync (`src/index.ts`):**
+	Dynamically mounts enabled format actions directly under `file.import` and `file.export` (or inside `Importawhere >` submenus when `groupInSubmenu` is enabled), updates the drag-and-drop extension whitelist live, and keeps native Blockbench `Setting` entries two-way synced.
+5. **Import Pipeline (`src/loaders/loader_dispatcher.ts`, `src/ui/import_dialog.ts`, `src/converter/three_to_blockbench.ts`):**
+	Parses files via Three.js addon loaders, presents the Selective Scene-Tree Picker, and writes Blockbench `Group`, `Mesh`, `MeshFace`, and `Texture` objects in a single `Undo` edit.
+6. **Export Pipeline (`src/exporters/export_dispatcher.ts`):**
+	Converts visible Blockbench Cubes/Meshes into a normalized `THREE.Group` with `MeshStandardMaterial` fallbacks and exports via `GLTFExporter`, `USDZExporter`, `OBJExporter`, `STLExporter`, `PLYExporter`, or `Object3D.toJSON()`.
+7. **Companion Bridge (`src/bridge/companion_client.ts`):**
+	For `.blend` files, exchanges JSON manifests and binary `.glb` buffers only over `http://127.0.0.1:47291`.
 
 ## Bundling Strategy (`build.mjs`)
 
 - Dynamically reads every export from the installed `three` package at build time and maps them directly to Blockbench's global `THREE` object (`blockbench-global-three` esbuild plugin), with a CommonJS fallback.
 - Maps `jszip` directly to Blockbench's global `JSZip`.
-- Bundles only the lightweight loader files from `three/addons/loaders/*`, keeping `dist/importawhere.js` well under Blockbench's 2 MB store cap.
+- Enforces the 2 MB Blockbench Plugin Store cap on every production build.

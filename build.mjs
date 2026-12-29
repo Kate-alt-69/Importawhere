@@ -4,10 +4,10 @@
  * Bundles src/index.ts into dist/importawhere.js while aliasing the core `three`
  * package to Blockbench's built-in global `THREE` object.
  *
- * Instead of maintaining a brittle manual export list, this script inspects the
- * installed `three` package at build time and automatically re-exports every
- * named symbol from `globalThis.THREE`, ensuring all `three/addons/loaders/*`
- * modules resolve cleanly without bundling a duplicate copy of Three.js.
+ * Inspects the installed `three` package at build time and automatically
+ * re-exports every named symbol from `globalThis.THREE`, ensuring all
+ * `three/addons/loaders/*` and `three/addons/exporters/*` modules resolve
+ * cleanly without duplicating Three.js inside the plugin bundle.
  */
 
 import * as esbuild from 'esbuild';
@@ -49,8 +49,8 @@ const threeShimContents = await buildThreeShimSource();
 
 /**
  * Custom esbuild plugin that redirects bare `import ... from 'three'` calls
- * to Blockbench's global `THREE` namespace, while still allowing esbuild to
- * bundle individual lightweight loaders from `three/addons/loaders/*`.
+ * to Blockbench's global `THREE` namespace, while allowing esbuild to bundle
+ * individual lightweight loaders and exporters from `three/addons/*`.
  */
 const blockbenchGlobalThreePlugin = {
 	name: 'blockbench-global-three',
@@ -61,13 +61,13 @@ const blockbenchGlobalThreePlugin = {
 			namespace: 'bb-global-three',
 		}));
 
-		// Re-export Blockbench's runtime global THREE object for ESM loader consumers
+		// Re-export Blockbench's runtime global THREE object for ESM addon consumers
 		build.onLoad({ filter: /.*/, namespace: 'bb-global-three' }, () => ({
 			contents: threeShimContents,
 			loader: 'js',
 		}));
 
-		// Map JSZip to Blockbench's built-in global JSZip if any loader requests it
+		// Map JSZip to Blockbench's built-in global JSZip if any addon requests it
 		build.onResolve({ filter: /^jszip$/ }, (args) => ({
 			path: args.path,
 			namespace: 'bb-global-jszip',
@@ -81,7 +81,7 @@ const blockbenchGlobalThreePlugin = {
 };
 
 /**
- * Checks bundle size after build and warns if approaching the 2 MB store limit.
+ * Checks bundle size after build and warns if exceeding the 2 MB store limit.
  */
 function reportBundleSize(outputPath) {
 	if (!fs.existsSync(outputPath)) {

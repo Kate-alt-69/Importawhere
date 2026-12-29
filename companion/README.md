@@ -5,7 +5,7 @@ The optional **Importawhere Companion** is a standalone desktop server (Python o
 ## Endpoints
 
 ### `GET /health`
-Returns `200 OK` with `{ "status": "ok", "version": "0.1.0" }`.
+Returns `200 OK` with `{ "status": "ok", "version": "0.2.0" }`.
 
 ### `POST /inspect`
 Request body:

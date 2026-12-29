@@ -1,20 +1,25 @@
 # Importawhere
 
-**Importawhere** is a universal, selective 3D model and scene importer for Blockbench. Instead of dumping an entire bloated scene into your workspace, Importawhere inspects the file first and lets you check only the meshes, voxels, extruded SVGs, or skeletons you want.
+**Importawhere** adds dedicated per-format **File -> Import** and **File -> Export** options to Blockbench, paired with a selective scene-tree object picker and full plugin settings to keep your menus clean.
 
-## Supported Built-in Formats
+## Built-in Import Formats
 
-- **General 3D & Scenes:** `.glb`, `.gltf`, `.fbx`, `.obj`, `.dae` (Collada), `.usd` / `.usda` / `.usdc` / `.usdz`, `.3ds`, `.lwo` (LightWave), `.wrl` (VRML), `.json` (Three.js Object)
+- **General 3D & Scenes:** `.glb` / `.gltf`, `.fbx`, `.obj` (selective), `.dae` (Collada), `.usdz` / `.usd` / `.usda` / `.usdc`
+- **Environmental Imports:** `.kmz` (Google Earth), `.wrl` (VRML World)
+- **Legacy Formats:** `.3ds` (Autodesk 3DS), `.lwo` (LightWave), `.wrl` (VRML), `.md2` (Quake 2), `.json` (Three.js Object)
 - **3D Printing & Scans:** `.stl`, `.ply`, `.3mf`, `.amf`
-- **Voxel, Brick & Retro:** `.vox` (MagicaVoxel), `.ldr` / `.mpd` (LDraw), `.md2` (Quake 2), `.kmz` (Google Earth)
+- **Voxel & Brick:** `.vox` (MagicaVoxel), `.ldr` / `.mpd` (LDraw)
 - **Animation & 2D:** `.bvh` (Biovision Mocap skeletons), `.svg` (extruded 3D shapes)
+- **Native Project Bridge:** `.blend` (via optional local companion server)
 
-## Usage
+## Built-in Export Formats
 
-1. Go to **File -> Import -> Importawhere (Universal 3D)...** (or drag and drop a supported file directly into Blockbench).
-2. Use the **Selective Scene-Tree Picker** to check or uncheck individual objects.
-3. Adjust the **Import Scale** (default `16` = 1 meter in Blender/Three.js) and click **Confirm**.
+- `.glb` (glTF Binary), `.gltf` (glTF JSON), `.usdz` (USDZ Archive), `.obj` (Wavefront OBJ), `.stl` (Binary & Legacy ASCII), `.ply` (Binary & Legacy ASCII), `.json` (Legacy Three.js Object JSON)
 
-## Optional Native Project Bridge (`.blend`)
+## Plugin Settings
 
-To stay lightweight and compliant with Blockbench's plugin security guidelines, `.blend` files are handled via an optional standalone companion app installed separately by the user. Importawhere only receives JSON object lists and `.glb` geometry over `localhost`.
+Open **File -> Preferences -> Importawhere Settings...** (or **Tools -> Importawhere Settings...**):
+
+- **Options Tab:** Toggle high-level groups such as **Have Environmental Imports**, **Have Legacy Import Support**, **3D Printing & Scans**, **Voxel & Brick**, **Animation & 2D**, **Enable Export Options**, and **Group Formats in Submenu**.
+- **Advanced Tab:** Search and disable or enable every single Import and Export option individually.
+- **Bridge Tab:** Check the optional `.blend` companion server on `localhost:47291`.

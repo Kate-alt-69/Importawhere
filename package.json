@@ -1,7 +1,7 @@
 {
 	"name": "importawhere",
-	"version": "0.1.0",
-	"description": "Universal selective 3D model & scene importer for Blockbench supporting 18+ formats plus an optional companion bridge for native project files.",
+	"version": "0.2.0",
+	"description": "Universal selective 3D importer & exporter for Blockbench with per-format menu options, category toggles (Environmental, Legacy, Printing, Voxel, Animation/2D), and an Advanced per-format toggle tab.",
 	"type": "module",
 	"scripts": {
 		"build": "node build.mjs",

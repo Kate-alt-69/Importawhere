@@ -105,7 +105,6 @@ function convertSingleMesh(
 	const vertexKeyByIndex: string[] = new Array(posAttr.count);
 	const dedupMap = new Map<string, string>();
 	const verticesToAdd: Array<[number, number, number]> = [];
-	const dedupOrderKeys: string[] = [];
 
 	// Step 1: Transform every vertex into world space and deduplicate coincident points
 	for (let i = 0; i < posAttr.count; i++) {
@@ -118,7 +117,6 @@ function convertSingleMesh(
 			vKey = addedKeys[0];
 			dedupMap.set(hash, vKey);
 			verticesToAdd.push([tempVec.x, tempVec.y, tempVec.z]);
-			dedupOrderKeys.push(vKey);
 		}
 		vertexKeyByIndex[i] = vKey;
 	}

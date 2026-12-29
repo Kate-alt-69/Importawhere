@@ -1,6 +1,6 @@
 # Importawhere
 
-Universal selective 3D model and scene importer plugin for **Blockbench** — import meshes, voxels, extruded SVGs, and mocap skeletons from 18+ formats, plus cherry-pick objects from native `.blend` projects using the optional companion bridge.
+Universal selective 3D importer & exporter plugin for **Blockbench** — adds individual per-format options directly to **File -> Import** and **File -> Export**, plus a multi-tab **Settings** menu (**Options**, **Advanced**, and **Bridge**) to toggle format groups (Environmental, Legacy, 3D Printing, Voxel, Animation/2D) or individual formats on and off.
 
 ## Quick Start
 
@@ -10,21 +10,20 @@ npm run typecheck
 npm run build
 ```
 
-Then drag `dist/importawhere.js` straight into Blockbench (press **Ctrl + J** to hot-reload after rebuilding).
+Drag `dist/importawhere.js` straight into Blockbench (press **Ctrl + J** to hot-reload after rebuilding).
+
+## Configuring Formats in Blockbench
+
+Open **File -> Preferences -> Importawhere Settings...** (or **Tools -> Importawhere Settings...**):
+- **Options tab:** Toggle *Have Environmental Imports*, *Have Legacy Import Support*, *Enable Export Options*, *Group Formats in Submenu*, and more.
+- **Advanced tab:** Enable or disable every single Import and Export format individually.
 
 ## Triggering a GitHub Release
 
-Run from the **Actions -> Release Importawhere** tab on GitHub, or via GitHub CLI:
+Run from **Actions -> Release Importawhere** on GitHub, or via GitHub CLI:
 
 ```bash
-gh workflow run release.yml -f version=0.1.0
+gh workflow run release.yml -f version=0.2.0
 ```
-
-## Submitting to the Official Blockbench Plugin Store
-
-1. Fork `JannisX11/blockbench-plugins`.
-2. Copy `dist/importawhere.js`, `about.md`, `LICENSE.md`, and `src/` into `plugins/importawhere/` (or extract `importawhere-store-bundle.zip` from GitHub Releases).
-3. Add the entry from `plugins.json.snippet` into `plugins.json` (ensure metadata matches `src/index.ts` exactly).
-4. Run `npm install && npm run validate` in the forked store repo and open a Pull Request.
 
 See `DOCUMENT.md` for full architecture notes and `companion/README.md` for the `.blend` companion server API contract.
