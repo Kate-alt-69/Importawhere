@@ -12,19 +12,18 @@ npm run build
 
 Then drag `dist/importawhere.js` straight into Blockbench (press **Ctrl + J** to hot-reload after rebuilding).
 
-## Push to GitHub
+## Triggering a GitHub Release
+
+Run from the **Actions -> Release Importawhere** tab on GitHub, or via GitHub CLI:
 
 ```bash
-git init
-git add .
-git commit -m "feat: initial Importawhere Blockbench plugin scaffold"
-gh repo create Kate-alt-69/Importawhere --public --source=. --remote=origin --push
+gh workflow run release.yml -f version=0.1.0
 ```
 
 ## Submitting to the Official Blockbench Plugin Store
 
 1. Fork `JannisX11/blockbench-plugins`.
-2. Copy `dist/importawhere.js`, `about.md`, `LICENSE.md`, and `src/` into `plugins/importawhere/`.
+2. Copy `dist/importawhere.js`, `about.md`, `LICENSE.md`, and `src/` into `plugins/importawhere/` (or extract `importawhere-store-bundle.zip` from GitHub Releases).
 3. Add the entry from `plugins.json.snippet` into `plugins.json` (ensure metadata matches `src/index.ts` exactly).
 4. Run `npm install && npm run validate` in the forked store repo and open a Pull Request.
 

@@ -11,7 +11,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
-import { USDLoader } from 'three/addons/loaders/USDLoader.js';
+import { USDZLoader } from 'three/addons/loaders/USDZLoader.js';
 import { TDSLoader } from 'three/addons/loaders/TDSLoader.js';
 import { LWOLoader } from 'three/addons/loaders/LWOLoader.js';
 import { VRMLLoader } from 'three/addons/loaders/VRMLLoader.js';
@@ -248,15 +248,9 @@ export async function parseWithThreeLoader(
 		}
 
 		case 'usd': {
-			const loader = new USDLoader();
-			const usdGroup = await new Promise<THREE.Group>((resolve, reject) => {
-				const input = format.readType === 'buffer'
-					? toArrayBuffer(rawContent)
-					: toUtf8Text(rawContent);
-				const parsed = loader.parse(input as ArrayBuffer, '', () => resolve(parsed), reject);
-				// Fallback resolve if the USD asset contains no async external textures
-				setTimeout(() => resolve(parsed), 50);
-			});
+			// Three.js r175 ships USDZLoader; Promise.resolve supports both sync and async builds
+			const loader = new USDZLoader();
+			const usdGroup = await Promise.resolve(loader.parse(toArrayBuffer(rawContent)));
 			root.add(usdGroup);
 			break;
 		}

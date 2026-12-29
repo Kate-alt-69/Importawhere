@@ -2,9 +2,12 @@
  * Importawhere Build Script (esbuild)
  *
  * Bundles src/index.ts into dist/importawhere.js while aliasing the core `three`
- * package to Blockbench's built-in global `THREE` object. This avoids duplicating
- * Three.js inside the plugin bundle, satisfying Blockbench Plugin Store rules and
- * keeping the final output well under the 2 MB limit.
+ * package to Blockbench's built-in global `THREE` object.
+ *
+ * Instead of maintaining a brittle manual export list, this script inspects the
+ * installed `three` package at build time and automatically re-exports every
+ * named symbol from `globalThis.THREE`, ensuring all `three/addons/loaders/*`
+ * modules resolve cleanly without bundling a duplicate copy of Three.js.
  */
 
 import * as esbuild from 'esbuild';
@@ -13,6 +16,36 @@ import path from 'node:path';
 
 const isWatchMode = process.argv.includes('--watch');
 const MAX_STORE_BYTES = 2 * 1024 * 1024; // 2 MB Blockbench store hard cap
+
+/**
+ * Generates an ESM shim module that forwards every named export of the installed
+ * `three` package to Blockbench's runtime `globalThis.THREE`.
+ * Falls back to a CommonJS proxy module if `three` cannot be evaluated in Node.
+ */
+async function buildThreeShimSource() {
+	try {
+		const threeModule = await import('three');
+		const validIdentifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+		const exportNames = Object.keys(threeModule)
+			.filter((key) => key !== 'default' && validIdentifier.test(key))
+			.sort();
+
+		if (exportNames.length === 0) {
+			return 'module.exports = globalThis.THREE;';
+		}
+
+		return [
+			'const T = globalThis.THREE;',
+			'export default T;',
+			`export const { ${exportNames.join(', ')} } = T;`,
+		].join('\n');
+	} catch {
+		// Safe fallback: esbuild maps arbitrary named ESM imports onto CommonJS module.exports
+		return 'module.exports = globalThis.THREE;';
+	}
+}
+
+const threeShimContents = await buildThreeShimSource();
 
 /**
  * Custom esbuild plugin that redirects bare `import ... from 'three'` calls
@@ -30,30 +63,7 @@ const blockbenchGlobalThreePlugin = {
 
 		// Re-export Blockbench's runtime global THREE object for ESM loader consumers
 		build.onLoad({ filter: /.*/, namespace: 'bb-global-three' }, () => ({
-			contents: [
-				'const T = globalThis.THREE;',
-				'export default T;',
-				'export const {',
-				'	AnimationClip, Bone, Box3, BufferAttribute, BufferGeometry,',
-				'	ClampToEdgeWrapping, Color, DataTexture, DoubleSide, Euler,',
-				'	ExtrudeGeometry, FileLoader, Float32BufferAttribute, FrontSide,',
-				'	Group, ImageBitmapLoader, InstancedMesh, Int32BufferAttribute,',
-				'	InterpolateDiscrete, InterpolateLinear, Line, LineBasicMaterial,',
-				'	LineSegments, LinearFilter, LinearMipmapLinearFilter, Loader,',
-				'	LoaderUtils, Material, Matrix3, Matrix4, Mesh, MeshBasicMaterial,',
-				'	MeshLambertMaterial, MeshPhongMaterial, MeshPhysicalMaterial,',
-				'	MeshStandardMaterial, MirroredRepeatWrapping, NearestFilter,',
-				'	NumberKeyframeTrack, Object3D, ObjectLoader, OrthographicCamera,',
-				'	PerspectiveCamera, PointLight, Points, PointsMaterial,',
-				'	PropertyBinding, Quaternion, QuaternionKeyframeTrack,',
-				'	RepeatWrapping, RGBAFormat, SRGBColorSpace, Shape, ShapePath,',
-				'	ShapeUtils, Skeleton, SkinnedMesh, Sphere, SpotLight, Texture,',
-				'	TextureLoader, TriangleFanDrawMode, TriangleStripDrawMode,',
-				'	Uint16BufferAttribute, Uint32BufferAttribute, Vector2, Vector3,',
-				'	Vector4, VectorKeyframeTrack, VertexColors, DirectionalLight,',
-				'	AmbientLight, MathUtils, ColorManagement, NoColorSpace',
-				'} = T;',
-			].join('\n'),
+			contents: threeShimContents,
 			loader: 'js',
 		}));
 

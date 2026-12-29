@@ -1,0 +1,72 @@
+name: Release Importawhere
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g., 0.1.0 or v0.1.0)"
+        required: true
+        type: string
+        default: "0.1.0"
+      prerelease:
+        description: "Mark as pre-release"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build plugin bundle (checks 2 MB Blockbench store cap)
+        run: npm run build
+
+      - name: Package Blockbench Plugin Store archive
+        run: |
+          mkdir -p release-assets/importawhere
+          cp dist/importawhere.js about.md LICENSE.md release-assets/importawhere/
+          cp -r src release-assets/importawhere/src
+          (cd release-assets && zip -r ../dist/importawhere-store-bundle.zip importawhere)
+
+      - name: Normalize release tag
+        id: tag
+        env:
+          RAW_VERSION: ${{ inputs.version }}
+        run: |
+          CLEAN="${RAW_VERSION#v}"
+          echo "tag=v${CLEAN}" >> "$GITHUB_OUTPUT"
+          echo "title=Importawhere v${CLEAN}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: ${{ steps.tag.outputs.title }}
+          prerelease: ${{ inputs.prerelease }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/importawhere.js
+            dist/importawhere-store-bundle.zip
