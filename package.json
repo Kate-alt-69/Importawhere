@@ -1,0 +1,24 @@
+{
+	"name": "importawhere",
+	"version": "0.1.0",
+	"description": "Universal selective 3D model & scene importer for Blockbench supporting 18+ formats plus an optional companion bridge for native project files.",
+	"type": "module",
+	"scripts": {
+		"build": "node build.mjs",
+		"dev": "node build.mjs --watch",
+		"typecheck": "tsc --noEmit"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/Kate-alt-69/Importawhere.git"
+	},
+	"author": "Kate-alt-69",
+	"license": "MIT",
+	"devDependencies": {
+		"@types/three": "^0.175.0",
+		"blockbench-types": "^4.12.0",
+		"esbuild": "^0.25.0",
+		"three": "^0.175.0",
+		"typescript": "^5.8.0"
+	}
+}
