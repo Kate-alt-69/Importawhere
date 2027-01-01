@@ -1,6 +1,4 @@
-# Importawhere Cross-OS PackageX Manifest (.px) — v3 Spec
-# Builds native user-scoped installers (`exe`, `dmg`, `appimage`) via `packx build`
-# using WinLook native GUI (`wizard.pxs`) and sandboxed WASM hooks (`setup.s.px`).
+# Importawhere Cross-OS PackageX Manifest (.px) — Dynamic Addon + #disabled_state
 
 [package]
 name = "Importawhere"
@@ -22,7 +20,29 @@ compression_level = 19
 reproducible = true
 generate_sbom = "cyclonedx"
 
-# --- Cross-OS General Steps (Strictly OS-Agnostic) ---
+[custom_target]
+adapter = "multi-3d-plugin"
+host = "3D Software Suite"
+disabled_options = ["targets.unity"]
+
+[[custom_target.discoveries]]
+id = "blockbench"
+name = "Blockbench Desktop"
+known_paths = ["$appdata$/Blockbench"]
+bind_option = "targets.blockbench"
+
+[[custom_target.discoveries]]
+id = "blender"
+name = "Blender 3.0–5.x"
+known_paths = ["$appdata$/Blender Foundation/Blender/*"]
+bind_option = "targets.blender"
+
+[[custom_target.discoveries]]
+id = "roblox"
+name = "Roblox Studio"
+known_paths = ["$localappdata$/Roblox/Plugins", "$appdata$/Roblox/Plugins"]
+bind_option = "targets.roblox"
+
 [[assembly.steps]]
 id = "extract-payloads"
 phase = "install"
@@ -30,26 +50,28 @@ label = "Extracting Importawhere plugins and Expansion Card"
 type = "extract"
 source = "../dist/**"
 target = "$instdir$/payload"
-weight = 60
+weight = 50
 ui_state = "extracting_files"
 
 [[assembly.steps]]
 id = "deploy-plugins"
 phase = "post"
-label = "Installing Importawhere into detected 3D software"
+label = "Installing selected Importawhere software integrations"
 type = "script"
 entry = "./setup.s.px"
 compile_mode = "wasm"
-weight = 40
+weight = 50
 ui_state = "updating_path"
 
 [ui]
 mode = "schema"
 entry = "./wizard.pxs"
-theme = "winlook.dark"
-winlook_backend = "win10"
+theme = "dark"
+renderer = "auto"
+brand_color = "#22d3ee"
+corner_radius = 10
 headless_fallback = "tui"
-window_size = [680, 500]
+window_size = [680, 560]
 
 [updater]
 enabled = true

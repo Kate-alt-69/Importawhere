@@ -1,51 +1,58 @@
-# setup.s.px — Importawhere PackageX WASM-First Post-Install Hook
-# Compiled by `px-script` into deterministic WebAssembly bytecode executed inside
-# `px-stub` via `wasmi` with zero Node.js or Python requirement on the user's PC.
-# Every `packx.fs.*` call is automatically tracked by the Atomic Rollback Journal.
+# setup.s.px — Dynamic WASM Hook honoring user software tick-boxes + Blender version loop
 
 def main():
 	os_name = packx.os.name()
 	arch = packx.os.arch()
 	packx.log.info(f"Deploying Importawhere v0.3.0 on {os_name} ({arch})")
 
-	# 1. Blockbench Desktop: install base plugin + Expansion Card outside managed plugin cache
-	packx.ui.set_progress(70, "Installing Blockbench plugin and Expansion Card...")
-	packx.fs.ensure_dir("$appdata$/Blockbench/plugins")
-	packx.fs.ensure_dir("$appdata$/Blockbench/importawhere/cards")
-	packx.fs.copy(
-		"$instdir$/payload/blockbench-importawhere.js",
-		"$appdata$/Blockbench/plugins/blockbench-importawhere.js",
-	)
-	packx.fs.copy(
-		"$instdir$/payload/expansion.001.card",
-		"$appdata$/Blockbench/importawhere/cards/expansion.001.card",
-	)
-	packx.log.info("Blockbench Desktop plugin & expansion.001.card installed.")
-
-	# 2. Stage third-party platform archives in the managed Importawhere payload directory
-	# (Blender users can also point Install from Disk directly at blender-importawhere.001.zip)
-	packx.ui.set_progress(85, "Staging Blender, Godot, Unity, Unreal, and Roblox packages...")
 	packx.fs.ensure_dir("$instdir$/3rd_party")
-	packx.fs.copy(
-		"$instdir$/payload/blender-importawhere.001.zip",
-		"$instdir$/3rd_party/blender-importawhere.001.zip",
-	)
-	packx.fs.copy(
-		"$instdir$/payload/godot-importawhere.001.zip",
-		"$instdir$/3rd_party/godot-importawhere.001.zip",
-	)
-	packx.fs.copy(
-		"$instdir$/payload/unity-importawhere.001.zip",
-		"$instdir$/3rd_party/unity-importawhere.001.zip",
-	)
+
+	if packx.ui.get_option("targets.blockbench"):
+		packx.ui.set_progress(60, "Installing Blockbench Desktop plugin and Expansion Card...")
+		packx.fs.ensure_dir("$appdata$/Blockbench/plugins")
+		packx.fs.ensure_dir("$appdata$/Blockbench/importawhere/cards")
+		packx.fs.copy(
+			"$instdir$/payload/blockbench-importawhere.js",
+			"$appdata$/Blockbench/plugins/blockbench-importawhere.js",
+		)
+		packx.fs.copy(
+			"$instdir$/payload/expansion.001.card",
+			"$appdata$/Blockbench/importawhere/cards/expansion.001.card",
+		)
+		packx.log.info("Blockbench Desktop plugin installed.")
+
+	if packx.ui.get_option("targets.blender"):
+		packx.ui.set_progress(75, "Staging and installing Blender addon...")
+		packx.fs.copy(
+			"$instdir$/payload/blender-importawhere.001.zip",
+			"$instdir$/3rd_party/blender-importawhere.001.zip",
+		)
+		if packx.fs.exists("$appdata$/Blender Foundation/Blender"):
+			for ver_dir in packx.fs.list_dir("$appdata$/Blender Foundation/Blender"):
+				packx.fs.ensure_dir(f"{ver_dir}/scripts/addons")
+				packx.archive.extract(
+					"$instdir$/payload/blender-importawhere.001.zip",
+					f"{ver_dir}/scripts/addons",
+				)
+				packx.log.info(f"Installed Blender addon into {ver_dir}")
+
+	if packx.ui.get_option("targets.roblox"):
+		packx.ui.set_progress(85, "Staging Roblox Studio package...")
+		packx.fs.copy(
+			"$instdir$/payload/roblox-importawhere.001.zip",
+			"$instdir$/3rd_party/roblox-importawhere.001.zip",
+		)
+
+	if packx.ui.get_option("targets.godot"):
+		packx.ui.set_progress(92, "Staging Godot Engine package...")
+		packx.fs.copy(
+			"$instdir$/payload/godot-importawhere.001.zip",
+			"$instdir$/3rd_party/godot-importawhere.001.zip",
+		)
+
 	packx.fs.copy(
 		"$instdir$/payload/unreal-importawhere.001.zip",
 		"$instdir$/3rd_party/unreal-importawhere.001.zip",
 	)
-	packx.fs.copy(
-		"$instdir$/payload/roblox-importawhere.001.zip",
-		"$instdir$/3rd_party/roblox-importawhere.001.zip",
-	)
-
 	packx.ui.set_progress(100, "Importawhere installation complete.")
-	packx.log.info("All Importawhere payloads deployed with rollback tracking.")
+	packx.log.info("Selected Importawhere plugins deployed cleanly.")

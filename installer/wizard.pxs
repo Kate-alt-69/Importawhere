@@ -2,14 +2,60 @@
 	"$schema": "https://kastrick.dev/schemas/packagex-pxs-ui-v1.json",
 	"engine": "packagex-schema",
 	"target": "cross-os.native",
-	"windowsBackend": "winlook.wl_ui",
-	"theme": "winlook.dark",
+	"theme": "dark",
+	"themeVars": {
+		"--px-bg": "#13161e",
+		"--px-surface": "#1a202c",
+		"--px-card-bg": "#202635",
+		"--px-border": "#334155",
+		"--px-text": "#e2e8f0",
+		"--px-muted": "#94a3b8",
+		"--px-accent": "#22d3ee"
+	},
+	"brand": {
+		"logoText": "IW",
+		"badge": "Addon Installer",
+		"tagline": "Modern Medicine SchemaUI",
+		"accentColor": "#22d3ee",
+		"cornerRadius": 10
+	},
 	"headlessFallback": "tui",
 	"window": {
-		"title": "{{package.name}} Setup",
+		"title": "{{package.name}} v{{package.version}} Setup",
 		"width": 680,
-		"height": 500,
+		"height": 560,
 		"resizable": false
+	},
+	"disabledStates": {
+		"gray-outline": {
+			"mode": "gray-outline",
+			"borderColor": "#717a82",
+			"bg": "#181c24",
+			"fg": "#8e96a3",
+			"badge": "Disabled"
+		},
+		"gray-text": {
+			"mode": "gray-text",
+			"fg": "#7b8494",
+			"badge": "Unavailable"
+		},
+		"gray-button": {
+			"mode": "gray-button",
+			"bg": "#262b36",
+			"borderColor": "#5c6472",
+			"fg": "#858d99"
+		},
+		"unreal-custom": {
+			"mode": "custom-ui",
+			"borderColor": "#717a82",
+			"fg": "#9ca3af",
+			"customUi": {
+				"component": "text",
+				"props": {
+					"text": "Unreal Engine (Manual Export Only) — zip staged in payload/3rd_party [Custom #disabled_state]"
+				}
+			}
+		}
 	},
 	"stateBindings": {
 		"welcome": "WelcomePage",
@@ -24,7 +70,8 @@
 		"WelcomePage": {
 			"layout": "Column",
 			"padding": 24,
-			"gap": 14,
+			"gap": 12,
+			"tw": "flex-col p-6 gap-3 bg-bg",
 			"children": [
 				{
 					"component": "Heading",
@@ -36,31 +83,66 @@
 				{
 					"component": "Text",
 					"props": {
-						"text": "Published by {{package.publisher}}. Installs static 3D importer/exporter plugins into software already installed on this computer (never installs third-party apps)."
+						"text": "Select which 3D software should receive Importawhere plugins (published by {{package.publisher}}):"
 					}
 				},
 				{
-					"component": "Checkbox",
+					"component": "tick-box",
+					"tw": "flex-row items-center justify-between p-3 rounded-md border border-border bg-card",
 					"props": {
 						"label": "Blockbench Desktop (blockbench-importawhere.js + expansion.001.card)",
 						"bind": "targets.blockbench",
+						"detectBind": "discovery.blockbench.found",
+						"disabledState": "#disabled_state.gray-outline",
 						"default": true
 					}
 				},
 				{
-					"component": "Checkbox",
+					"component": "tick-box",
+					"tw": "flex-row items-center justify-between p-3 rounded-md border border-border bg-card",
 					"props": {
-						"label": "Blender 3.0–5.x (blender-importawhere.001.zip)",
+						"label": "Blender 3.0–5.x (auto-extracts into detected addons)",
 						"bind": "targets.blender",
+						"detectBind": "discovery.blender.found",
+						"disabledState": "#disabled_state.gray-outline",
 						"default": true
 					}
 				},
 				{
-					"component": "Checkbox",
+					"component": "tick-box",
+					"tw": "flex-row items-center justify-between p-3 rounded-md border border-border bg-card",
 					"props": {
-						"label": "Roblox Studio (roblox-importawhere.001.zip)",
+						"label": "Roblox Studio (stages roblox-importawhere.001.zip)",
 						"bind": "targets.roblox",
+						"detectBind": "discovery.roblox.found",
+						"disabledState": "#disabled_state.gray-outline",
 						"default": true
+					}
+				},
+				{
+					"component": "tick-box",
+					"props": {
+						"label": "Godot Engine 4.x (stages godot-importawhere.001.zip)",
+						"bind": "targets.godot",
+						"disabledState": "#disabled_state.gray-text",
+						"default": false
+					}
+				},
+				{
+					"component": "tick-box",
+					"props": {
+						"label": "Unity Editor (project import pack)",
+						"bind": "targets.unity",
+						"disabledState": "#disabled_state.gray-outline"
+					}
+				},
+				{
+					"component": "tick-box",
+					"props": {
+						"label": "Unreal Engine 5",
+						"bind": "targets.unreal",
+						"disabled": true,
+						"disabledState": "#disabled_state.unreal-custom"
 					}
 				},
 				{
@@ -86,9 +168,10 @@
 						{
 							"component": "Button",
 							"props": {
-								"label": "Install",
+								"label": "Install Selected",
 								"variant": "primary",
-								"action": "start_install"
+								"action": "start_install",
+								"disabledState": "#disabled_state.gray-button"
 							}
 						}
 					]
@@ -100,45 +183,15 @@
 			"padding": 24,
 			"gap": 16,
 			"children": [
-				{
-					"component": "Heading",
-					"props": {
-						"level": 2,
-						"text": "Installing {{package.name}}..."
-					}
-				},
-				{
-					"component": "Text",
-					"props": {
-						"bind": "runtime.current_step_label"
-					}
-				},
-				{
-					"component": "ProgressBar",
-					"props": {
-						"bind": "runtime.progress_percent",
-						"min": 0,
-						"max": 100
-					}
-				},
-				{
-					"component": "LogViewer",
-					"props": {
-						"bind": "runtime.log_lines",
-						"height": 200
-					}
-				},
+				{ "component": "Heading", "props": { "level": 2, "text": "Installing {{package.name}}..." } },
+				{ "component": "Text", "props": { "bind": "runtime.current_step_label" } },
+				{ "component": "ProgressBar", "props": { "bind": "runtime.progress_percent", "min": 0, "max": 100 } },
+				{ "component": "LogViewer", "props": { "bind": "runtime.log_lines", "height": 200 } },
 				{
 					"component": "Row",
 					"align": "end",
 					"children": [
-						{
-							"component": "Button",
-							"props": {
-								"label": "Cancel",
-								"action": "cancel_install"
-							}
-						}
+						{ "component": "Button", "props": { "label": "Cancel", "action": "cancel_install" } }
 					]
 				}
 			]
@@ -148,38 +201,14 @@
 			"padding": 24,
 			"gap": 16,
 			"children": [
-				{
-					"component": "Heading",
-					"props": {
-						"level": 2,
-						"text": "Installation Rolled Back"
-					}
-				},
-				{
-					"component": "Text",
-					"props": {
-						"bind": "runtime.error_message"
-					}
-				},
-				{
-					"component": "LogViewer",
-					"props": {
-						"bind": "runtime.log_lines",
-						"height": 180
-					}
-				},
+				{ "component": "Heading", "props": { "level": 2, "text": "Installation Rolled Back" } },
+				{ "component": "Text", "props": { "bind": "runtime.error_message" } },
+				{ "component": "LogViewer", "props": { "bind": "runtime.log_lines", "height": 180 } },
 				{
 					"component": "Row",
 					"align": "end",
 					"children": [
-						{
-							"component": "Button",
-							"props": {
-								"label": "Close",
-								"variant": "primary",
-								"action": "exit"
-							}
-						}
+						{ "component": "Button", "props": { "label": "Close", "variant": "primary", "action": "exit" } }
 					]
 				}
 			]
@@ -189,31 +218,13 @@
 			"padding": 24,
 			"gap": 16,
 			"children": [
-				{
-					"component": "Heading",
-					"props": {
-						"level": 1,
-						"text": "{{package.name}} Installed"
-					}
-				},
-				{
-					"component": "Text",
-					"props": {
-						"text": "Importawhere plugins and the Expansion Card are installed. Restart Blockbench, Blender, or Roblox Studio to activate them. Project-scoped zips for Godot, Unity, and Unreal are also available in your Importawhere payload folder."
-					}
-				},
+				{ "component": "Heading", "props": { "level": 1, "text": "{{package.name}} Installed" } },
+				{ "component": "Text", "props": { "text": "Selected Importawhere plugins and the Expansion Card are deployed safely with rollback tracking." } },
 				{
 					"component": "Row",
 					"align": "end",
 					"children": [
-						{
-							"component": "Button",
-							"props": {
-								"label": "Finish",
-								"variant": "primary",
-								"action": "exit"
-							}
-						}
+						{ "component": "Button", "props": { "label": "Finish", "variant": "primary", "action": "exit" } }
 					]
 				}
 			]
