@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.3.0",
+	"FriendlyName": "Importawhere (iw)",
+	"Description": "Universal static 3D importer & exporter for Unreal Engine 5 using ToolMenus (respects other plugins at their native menu level) with Export Preview and .bbmodel/.vox/.obj support.",
+	"Category": "Import-Export",
+	"CreatedBy": "Kate-alt-69",
+	"CreatedByURL": "https://github.com/Kate-alt-69/Importawhere",
+	"CanContainContent": true,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"Plugins": [
+		{
+			"Name": "PythonScriptPlugin",
+			"Enabled": true
+		}
+	]
+}

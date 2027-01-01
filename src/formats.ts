@@ -1,10 +1,11 @@
 /**
- * Central Format Registry for Importawhere (Import + Export)
+ * Central Format Registry for Importawhere v0.3.0 (Import + Export)
  *
  * Defines every supported Import and Export option, its file extensions, UI
- * labels, icon, and category/feature flags (`isEnvironmental`, `isLegacy`, etc.)
- * so menus, drag handlers, loaders, exporters, and the Settings UI all stay in
- * sync from one single source of truth.
+ * labels, icon, rig capability, Expansion Card requirement, and category/feature
+ * flags (`isEnvironmental`, `isLegacy`, `requiresExpansionCard`) so menus,
+ * drag handlers, loaders, exporters, and the Settings UI all stay in sync from
+ * one single source of truth.
  */
 
 export type FormatCategory =
@@ -14,7 +15,7 @@ export type FormatCategory =
 	| '3D Printing & Scans'
 	| 'Voxel & Brick'
 	| 'Animation & 2D'
-	| 'Native Project Files (Companion)';
+	| 'Expansion Card Formats';
 
 export type FormatGroup =
 	| 'core'
@@ -23,7 +24,7 @@ export type FormatGroup =
 	| 'printing'
 	| 'voxel'
 	| 'anim2d'
-	| 'companion';
+	| 'expansion';
 
 export type LoaderKey =
 	| 'gltf'
@@ -45,7 +46,13 @@ export type LoaderKey =
 	| 'kmz'
 	| 'bvh'
 	| 'svg'
-	| 'companion_project';
+	| 'expansion_blend'
+	| 'expansion_native_hook'
+	| 'expansion_vrm'
+	| 'expansion_maya_ascii'
+	| 'expansion_pmx'
+	| 'expansion_vmd'
+	| 'expansion_rbxmx';
 
 export type ExporterKey =
 	| 'glb'
@@ -57,6 +64,14 @@ export type ExporterKey =
 	| 'ply_binary'
 	| 'ply_ascii'
 	| 'three_json';
+
+/** Native 3D software keys supported by the Expansion Card headless fallback engine */
+export type NativeSoftwareKey =
+	| 'blender'
+	| 'cinema4d'
+	| 'houdini'
+	| 'maya'
+	| 'max';
 
 /** Represents one toggleable Import menu option (may cover 1 or more closely related extensions) */
 export interface ImportFormatOption {
@@ -82,8 +97,12 @@ export interface ImportFormatOption {
 	loaderKey: LoaderKey;
 	/** Preferred read type for this option */
 	readType: 'buffer' | 'text';
-	/** True if handled via the optional local companion bridge */
-	requiresCompanion?: boolean;
+	/** True if this format is unlocked by the optional Expansion Card */
+	requiresExpansionCard?: boolean;
+	/** True if this format can carry skeletal rig / armature / animation data */
+	rigCapable?: boolean;
+	/** Optional native software key used by headless fallback hooks */
+	nativeSoftware?: NativeSoftwareKey;
 }
 
 /** Represents one toggleable Export menu option */
@@ -110,7 +129,7 @@ export interface ExportFormatOption {
 	isBinary: boolean;
 }
 
-/** Per-extension descriptor used by the Three.js loader dispatcher */
+/** Per-extension descriptor used by the Three.js loader dispatcher and Expansion Card router */
 export interface FormatDescriptor {
 	extension: string;
 	optionId: string;
@@ -118,7 +137,9 @@ export interface FormatDescriptor {
 	category: FormatCategory;
 	loaderKey: LoaderKey;
 	readType: 'buffer' | 'text';
-	requiresCompanion?: boolean;
+	requiresExpansionCard?: boolean;
+	rigCapable?: boolean;
+	nativeSoftware?: NativeSoftwareKey;
 }
 
 /**
@@ -129,24 +150,26 @@ export const IMPORT_FORMAT_OPTIONS: readonly ImportFormatOption[] = [
 	{
 		id: 'gltf',
 		label: 'glTF / GLB Model (.glb, .gltf)',
-		description: 'Standard glTF 2.0 binary or JSON scenes with PBR materials',
+		description: 'Standard glTF 2.0 binary or JSON scenes with PBR materials, rigs, and animations',
 		extensions: ['glb', 'gltf'],
 		category: 'General 3D & Scenes',
 		group: 'core',
 		icon: 'view_in_ar',
 		loaderKey: 'gltf',
 		readType: 'buffer',
+		rigCapable: true,
 	},
 	{
 		id: 'fbx',
 		label: 'Autodesk FBX (.fbx)',
-		description: 'FBX meshes and multi-object scenes from Blender, Maya, or Unity',
+		description: 'FBX meshes, rigs, and animations from Blender, Maya, Mixamo, Rokoko, or Unity',
 		extensions: ['fbx'],
 		category: 'General 3D & Scenes',
 		group: 'core',
 		icon: 'deployed_code',
 		loaderKey: 'fbx',
 		readType: 'buffer',
+		rigCapable: true,
 	},
 	{
 		id: 'obj',
@@ -162,13 +185,14 @@ export const IMPORT_FORMAT_OPTIONS: readonly ImportFormatOption[] = [
 	{
 		id: 'collada',
 		label: 'Collada Scene (.dae)',
-		description: 'COLLADA digital asset exchange scenes and meshes',
+		description: 'COLLADA digital asset exchange scenes, meshes, and skeletal rigs',
 		extensions: ['dae'],
 		category: 'General 3D & Scenes',
 		group: 'core',
 		icon: 'account_tree',
 		loaderKey: 'collada',
 		readType: 'text',
+		rigCapable: true,
 	},
 	{
 		id: 'usdz',
@@ -333,13 +357,14 @@ export const IMPORT_FORMAT_OPTIONS: readonly ImportFormatOption[] = [
 	{
 		id: 'bvh',
 		label: 'Biovision Mocap Skeleton (.bvh)',
-		description: 'Imports BVH motion-capture bone hierarchies as Blockbench groups',
+		description: 'Imports BVH motion-capture bone hierarchies and animations as Blockbench groups',
 		extensions: ['bvh'],
 		category: 'Animation & 2D',
 		group: 'anim2d',
 		icon: 'accessibility_new',
 		loaderKey: 'bvh',
 		readType: 'text',
+		rigCapable: true,
 	},
 	{
 		id: 'svg',
@@ -353,18 +378,114 @@ export const IMPORT_FORMAT_OPTIONS: readonly ImportFormatOption[] = [
 		readType: 'text',
 	},
 
-	// --- Native Project Bridge ---
+	// --- Expansion Card Formats (Native Parsers, Extra Project Formats & Installed-Software Hooks) ---
 	{
 		id: 'blend',
-		label: 'Blender Project (.blend) [Companion]',
-		description: 'Selectively extract meshes/rigs from .blend files via local companion bridge',
+		label: 'Blender Project (.blend) [Expansion Card]',
+		description: 'Native static .blend parser (2.63–5.x) with Append-style virtual folder browser & installed Blender fallback',
 		extensions: ['blend'],
-		category: 'Native Project Files (Companion)',
-		group: 'companion',
-		icon: 'hub',
-		loaderKey: 'companion_project',
+		category: 'Expansion Card Formats',
+		group: 'expansion',
+		icon: 'sd_card',
+		loaderKey: 'expansion_blend',
 		readType: 'buffer',
-		requiresCompanion: true,
+		requiresExpansionCard: true,
+		rigCapable: true,
+		nativeSoftware: 'blender',
+	},
+	{
+		id: 'vrm',
+		label: 'VRM Avatar (.vrm) [Expansion Card]',
+		description: 'Direct static VRM 0.x / 1.0 humanoid avatar and rig importer',
+		extensions: ['vrm'],
+		category: 'Expansion Card Formats',
+		group: 'expansion',
+		icon: 'face',
+		loaderKey: 'expansion_vrm',
+		readType: 'buffer',
+		requiresExpansionCard: true,
+		rigCapable: true,
+	},
+	{
+		id: 'pmx_vmd',
+		label: 'MikuMikuDance (.pmx, .vmd) [Expansion Card]',
+		description: 'Direct static parser for PMX rigged models and VMD motion tracks',
+		extensions: ['pmx', 'vmd'],
+		category: 'Expansion Card Formats',
+		group: 'expansion',
+		icon: 'animation',
+		loaderKey: 'expansion_pmx',
+		readType: 'buffer',
+		requiresExpansionCard: true,
+		rigCapable: true,
+	},
+	{
+		id: 'rbxmx',
+		label: 'Roblox XML Model (.rbxmx) [Expansion Card]',
+		description: 'Direct static parser for Roblox Studio XML parts, models, and Motor6D rigs',
+		extensions: ['rbxmx'],
+		category: 'Expansion Card Formats',
+		group: 'expansion',
+		icon: 'widgets',
+		loaderKey: 'expansion_rbxmx',
+		readType: 'text',
+		requiresExpansionCard: true,
+		rigCapable: true,
+	},
+	{
+		id: 'maya',
+		label: 'Autodesk Maya (.ma, .mb) [Expansion Card]',
+		description: 'Static Maya ASCII (.ma) parser plus installed mayapy/mayabatch headless fallback for .mb',
+		extensions: ['ma', 'mb'],
+		category: 'Expansion Card Formats',
+		group: 'expansion',
+		icon: 'hub',
+		loaderKey: 'expansion_maya_ascii',
+		readType: 'buffer',
+		requiresExpansionCard: true,
+		rigCapable: true,
+		nativeSoftware: 'maya',
+	},
+	{
+		id: 'c4d',
+		label: 'Cinema 4D (.c4d) [Expansion Card]',
+		description: 'Static import via already-installed Cinema 4D (c4dpy) headless hook',
+		extensions: ['c4d'],
+		category: 'Expansion Card Formats',
+		group: 'expansion',
+		icon: 'hub',
+		loaderKey: 'expansion_native_hook',
+		readType: 'buffer',
+		requiresExpansionCard: true,
+		rigCapable: true,
+		nativeSoftware: 'cinema4d',
+	},
+	{
+		id: 'houdini',
+		label: 'Houdini Scene (.hip, .hiplc, .hipnc) [Expansion Card]',
+		description: 'Static import via already-installed Houdini (hython / hbatch) headless hook',
+		extensions: ['hip', 'hiplc', 'hipnc'],
+		category: 'Expansion Card Formats',
+		group: 'expansion',
+		icon: 'hub',
+		loaderKey: 'expansion_native_hook',
+		readType: 'buffer',
+		requiresExpansionCard: true,
+		nativeSoftware: 'houdini',
+	},
+	{
+		id: 'max',
+		label: 'Autodesk 3ds Max (.max) [Expansion Card]',
+		description: 'Static import via already-installed 3ds Max (3dsmaxbatch.exe) headless hook',
+		extensions: ['max'],
+		category: 'Expansion Card Formats',
+		group: 'expansion',
+		icon: 'hub',
+		loaderKey: 'expansion_native_hook',
+		readType: 'buffer',
+		requiresExpansionCard: true,
+		rigCapable: true,
+		nativeSoftware: 'max',
 	},
 ] as const;
 
@@ -480,18 +601,28 @@ export const EXPORT_FORMAT_OPTIONS: readonly ExportFormatOption[] = [
 const FORMAT_BY_EXTENSION = new Map<string, FormatDescriptor>();
 for (const opt of IMPORT_FORMAT_OPTIONS) {
 	for (const ext of opt.extensions) {
-		// Text extensions within mixed options (e.g. .gltf, .usda) use text readType
+		// Text extensions within mixed options (e.g. .gltf, .usda, .ma) use text readType
 		const resolvedReadType: 'buffer' | 'text' =
-			ext === 'gltf' || ext === 'usda' ? 'text' : opt.readType;
+			ext === 'gltf' || ext === 'usda' || ext === 'ma' ? 'text' : opt.readType;
+
+		// Split .vmd and .mb to their dedicated loader keys while keeping one clean menu option
+		let resolvedLoaderKey: LoaderKey = opt.loaderKey;
+		if (ext === 'vmd') {
+			resolvedLoaderKey = 'expansion_vmd';
+		} else if (ext === 'mb') {
+			resolvedLoaderKey = 'expansion_native_hook';
+		}
 
 		FORMAT_BY_EXTENSION.set(ext, {
 			extension: ext,
 			optionId: opt.id,
 			label: opt.label,
 			category: opt.category,
-			loaderKey: opt.loaderKey,
+			loaderKey: resolvedLoaderKey,
 			readType: resolvedReadType,
-			requiresCompanion: opt.requiresCompanion,
+			requiresExpansionCard: opt.requiresExpansionCard,
+			rigCapable: opt.rigCapable,
+			nativeSoftware: opt.nativeSoftware,
 		});
 	}
 }

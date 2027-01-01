@@ -1,32 +1,36 @@
-# Importawhere Technical Architecture
+# Importawhere Technical Architecture (v0.3.0)
 
 ## Overview
 
-Importawhere separates **in-plugin parsing & exporting** (lightweight Three.js addon loaders and exporters bundled under 2 MB) from **native DCC project extraction** (an optional user-installed localhost companion bridge), governed by a persistent two-tier Settings engine.
+Importawhere is a **self-hosted static universal selective 3D importer & exporter** for Blockbench, distributed directly via GitHub Releases / GitHub Pages (`dist/blockbench-importawhere.js`) alongside an optional Desktop Expansion Card archive (`dist/expansion.001.card`). It performs strictly static on-demand imports and exports—never running background file watchers or auto-sync daemons, and never auto-installing third-party 3D software.
 
 ## Module Architecture
 
-1. **Format Registry (`src/formats.ts`):**
-	Single source of truth for `IMPORT_FORMAT_OPTIONS` (19 logical import options across 25+ extensions) and `EXPORT_FORMAT_OPTIONS` (9 export options), each tagged with `group`, `isEnvironmental`, and `isLegacy` metadata.
-2. **Settings Engine (`src/settings.ts`):**
-	Persists user configuration in `localStorage` (`importawhere_settings_v2`).
-	Evaluates effective visibility using both high-level category toggles (`haveEnvironmentalImports`, `haveLegacyImportSupport`, `havePrintingFormats`, `haveVoxelFormats`, `haveAnimation2DFormats`, `haveCompanionBridge`, `enableExportOptions`) and individual overrides (`enabledImports[id]`, `enabledExports[id]`).
-3. **Settings UI (`src/ui/settings_dialog.ts`):**
-	Multi-tab Blockbench `Dialog` featuring:
-	- **Options Tab:** Category-level true/false switches, submenu grouping toggle, and default import/export scales.
-	- **Advanced Tab:** Searchable individual checkboxes for every Import and Export option with live badges indicating when a parent Options toggle overrides an item.
-	- **Bridge Tab:** Local companion health checker (`http://127.0.0.1:47291/health`) and GitHub Releases download button.
-4. **Menu & Drag Sync (`src/index.ts`):**
-	Dynamically mounts enabled format actions directly under `file.import` and `file.export` (or inside `Importawhere >` submenus when `groupInSubmenu` is enabled), updates the drag-and-drop extension whitelist live, and keeps native Blockbench `Setting` entries two-way synced.
-5. **Import Pipeline (`src/loaders/loader_dispatcher.ts`, `src/ui/import_dialog.ts`, `src/converter/three_to_blockbench.ts`):**
-	Parses files via Three.js addon loaders, presents the Selective Scene-Tree Picker, and writes Blockbench `Group`, `Mesh`, `MeshFace`, and `Texture` objects in a single `Undo` edit.
-6. **Export Pipeline (`src/exporters/export_dispatcher.ts`):**
-	Converts visible Blockbench Cubes/Meshes into a normalized `THREE.Group` with `MeshStandardMaterial` fallbacks and exports via `GLTFExporter`, `USDZExporter`, `OBJExporter`, `STLExporter`, `PLYExporter`, or `Object3D.toJSON()`.
-7. **Companion Bridge (`src/bridge/companion_client.ts`):**
-	For `.blend` files, exchanges JSON manifests and binary `.glb` buffers only over `http://127.0.0.1:47291`.
+- **Format Registry (`src/formats.ts`):**
+	Single source of truth for all built-in and Expansion Card import options and export options, tagged with `group`, `isEnvironmental`, `isLegacy`, `requiresExpansionCard`, `rigCapable`, and `nativeSoftware`.
+- **Settings Engine (`src/settings.ts`):**
+	Persists configuration in `localStorage` (`importawhere_settings_v3` with automatic migration from `v2`), governing category toggles, per-format overrides, Smart Texture Downscaler thresholds, AutoImportRig behavior, and native software executable paths.
+- **Settings UI (`src/ui/settings_dialog.ts`):**
+	Multi-tab Blockbench `Dialog` featuring **Options**, **Advanced**, and **Expansion Card** tabs.
+- **Expansion Card Slot (`src/expansion/card_loader.ts`):**
+	Scans `<BlockbenchUserData>/importawhere/cards/` on Blockbench Desktop, validates `manifest.json` (`card_id`, `revision`, `version`, `min_importawhere_version`), and loads `card_bundle.js` via `ExpansionCardHostApi`. Gracefully disables local card execution on Web/Mobile.
+- **Import, Downscaler & Rig Pipeline (`src/loaders/loader_dispatcher.ts`, `src/ui/import_dialog.ts`, `src/ui/texture_prompt.ts`, `src/converter/rig_and_animation.ts`, `src/converter/three_to_blockbench.ts`):**
+	Parses files via Three.js addon loaders (enhanced with Expansion Card Draco/Meshopt decoders), prompts with the Selective Scene-Tree Picker, runs AutoImportRig confirmation (`"This Model contains a Rig do you want to import the Rig as well?"`), inspects oversized textures via the Smart Texture Downscaler (`Smooth` bilinear or `Crisp` nearest `<canvas>` resampling), and commits `Group`, `Mesh`, `MeshFace`, `Texture`, and `Animation` objects inside a single `Undo` edit.
+- **Export Pipeline (`src/exporters/export_dispatcher.ts`):**
+	Converts visible Blockbench Cubes/Meshes into a normalized `THREE.Group` and exports `.glb`, `.gltf`, `.usdz`, `.obj`, `.stl` (Binary/ASCII), `.ply` (Binary/ASCII), and Three.js `.json`.
+- **Expansion Card (`expansion/` -> `dist/expansion.001.card`):**
+	Ships `manifest.json`, `card_bundle.js`, `setup.py`, and `setup.js`, bundling the native static `.blend` parser (2.63–5.x, Gzip/Zstd, 12-byte/17-byte headers, dynamic SDNA, per-ID `DATA` scoping, Append-style virtual folder browser), installed-software headless fallback hooks (Blender `--disable-autoexec`, Cinema 4D, Houdini, Maya, 3ds Max), Draco/Meshopt decoders, extended texture unpacker + atlas packer, and extra static parsers (`.vrm`, `.ma`, `.pmx`/`.vmd`, `.rbxmx`).
 
 ## Bundling Strategy (`build.mjs`)
 
-- Dynamically reads every export from the installed `three` package at build time and maps them directly to Blockbench's global `THREE` object (`blockbench-global-three` esbuild plugin), with a CommonJS fallback.
-- Maps `jszip` directly to Blockbench's global `JSZip`.
-- Enforces the 2 MB Blockbench Plugin Store cap on every production build.
+- Maps `three` to Blockbench's global `THREE` and `jszip` to global `JSZip` via an esbuild plugin.
+- Produces `dist/blockbench-importawhere.js` without any 2 MB plugin-store restriction.
+- Compiles `expansion/src/index.ts` and packages `dist/expansion.001.card` with a pure-Node cross-platform ZIP writer.
+
+## Detailed Documentation (`doc/`)
+
+- `doc/FILE_MAP.md` — File-by-file map of the repository and Expansion Card.
+- `doc/FORMATS.md` — Built-in vs. Expansion Card format matrix.
+- `doc/SETTINGS.md` — Settings tabs, Texture Downscaler, and Expansion Card paths.
+- `doc/RIGS_AND_ANIMATIONS.md` — AutoImportRig, Mixamo/Rokoko mapping, and Blockbench group rigging.
+- `doc/EXPANSION_CARD.md` — `.card` archive anatomy, `.blend` SDNA matrix, and headless hook security.

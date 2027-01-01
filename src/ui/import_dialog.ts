@@ -1,14 +1,21 @@
 /**
- * Selective Scene-Tree Picker Dialog
+ * Selective Scene-Tree Picker Dialog (`src/ui/import_dialog.ts`)
  *
  * Presents every discovered mesh, group, or skeleton inside a loaded 3D file so
  * the user can cherry-pick exactly which parts to import into Blockbench, along
- * with scale and texture controls.
+ * with scale, texture, and AutoImportRig/Animation controls.
  */
 
 import type { ParsedSceneResult } from '../loaders/loader_dispatcher';
-import type { ConversionSettings } from '../converter/three_to_blockbench';
-import { importParsedSceneIntoBlockbench } from '../converter/three_to_blockbench';
+import type { ImportawhereSettings } from '../settings';
+import {
+	importParsedSceneIntoBlockbench,
+	type ConversionSettings,
+} from '../converter/three_to_blockbench';
+import {
+	detectRigInScene,
+	resolveShouldImportRig,
+} from '../converter/rig_and_animation';
 
 /**
  * Escapes HTML special characters in untrusted model node names before rendering.
@@ -23,11 +30,16 @@ function escapeHtml(value: string): string {
 
 /**
  * Opens the interactive Importawhere selection dialog for a parsed Three.js scene.
+ * When skeletal data is present, triggers AutoImportRig confirmation before
+ * committing meshes, bones, textures, and animations into Blockbench.
  */
-export function openSelectiveImportDialog(parsed: ParsedSceneResult, defaultScale = 16): void {
-	// Pre-select all meshes and skeletons by default
+export function openSelectiveImportDialog(
+	parsed: ParsedSceneResult,
+	pluginSettings: ImportawhereSettings
+): void {
 	const selectableNodes = parsed.nodes.filter((n) => n.type === 'mesh' || n.type === 'skeleton');
 	const totalTriangles = selectableNodes.reduce((sum, n) => sum + n.triangleCount, 0);
+	const rigInfo = detectRigInScene(parsed);
 
 	const rowsHtml = selectableNodes
 		.map((node) => {
@@ -48,11 +60,18 @@ export function openSelectiveImportDialog(parsed: ParsedSceneResult, defaultScal
 		})
 		.join('');
 
+	const rigSummaryBadge = rigInfo.hasRig
+		? `<div style="margin-bottom:8px;padding:6px 8px;border-radius:4px;background:var(--color-button);font-size:0.86em;">
+				<strong>Rig Detected:</strong> ${rigInfo.totalBoneCount} bone(s)${rigInfo.animationCount > 0 ? `, ${rigInfo.animationCount} animation clip(s)` : ''}${rigInfo.detectedRigSource !== 'Generic' ? ` (${rigInfo.detectedRigSource})` : ''}.
+			</div>`
+		: '';
+
 	const listContainerHtml = `
 		<div style="margin-bottom:10px;font-size:0.9em;opacity:0.85;">
 			<strong>${escapeHtml(parsed.filename)}</strong> (${escapeHtml(parsed.format.label)}) —
 			${selectableNodes.length} importable object(s), ${totalTriangles.toLocaleString()} triangles total.
 		</div>
+		${rigSummaryBadge}
 		<div style="display:flex;gap:8px;margin-bottom:6px;">
 			<button type="button" id="iw-select-all" style="padding:2px 8px;">Select All</button>
 			<button type="button" id="iw-select-none" style="padding:2px 8px;">Select None</button>
@@ -65,13 +84,13 @@ export function openSelectiveImportDialog(parsed: ParsedSceneResult, defaultScal
 	const dialog = new Dialog({
 		id: 'importawhere_selective_picker',
 		title: 'Importawhere — Select Objects to Import',
-		width: 540,
+		width: 560,
 		lines: [listContainerHtml],
 		form: {
 			scale: {
 				label: 'Import Scale (16 = 1 Blender/Three.js meter)',
 				type: 'number',
-				value: defaultScale,
+				value: pluginSettings.defaultImportScale,
 				min: 0.001,
 				max: 1000,
 				step: 1,
@@ -81,6 +100,11 @@ export function openSelectiveImportDialog(parsed: ParsedSceneResult, defaultScal
 				type: 'checkbox',
 				value: true,
 			},
+			importAnimations: {
+				label: 'Import Animation Clips (when importing Rig)',
+				type: 'checkbox',
+				value: pluginSettings.importAnimationsWithRig,
+			},
 		},
 		onOpen() {
 			const dialogEl = dialog.object;
@@ -88,7 +112,7 @@ export function openSelectiveImportDialog(parsed: ParsedSceneResult, defaultScal
 				return;
 			}
 			const setAll = (checked: boolean) => {
-				dialogEl.querySelectorAll<HTMLInputElement>('.iw-node-cb').forEach((cb) => {
+				dialogEl.querySelectorAll<HTMLInputElement>('.iw-node-cb').forEach((cb: HTMLInputElement) => {
 					cb.checked = checked;
 				});
 			};
@@ -97,29 +121,51 @@ export function openSelectiveImportDialog(parsed: ParsedSceneResult, defaultScal
 		},
 		onConfirm(formResult) {
 			const selectedUuids = new Set<string>();
-			dialog.object?.querySelectorAll<HTMLInputElement>('.iw-node-cb:checked').forEach((cb) => {
+			dialog.object?.querySelectorAll<HTMLInputElement>('.iw-node-cb:checked').forEach((cb: HTMLInputElement) => {
 				if (cb.dataset.uuid) {
 					selectedUuids.add(cb.dataset.uuid);
 				}
 			});
 
-			if (selectedUuids.size === 0) {
+			if (selectedUuids.size === 0 && !rigInfo.hasRig) {
 				Blockbench.showQuickMessage('Importawhere: No objects selected', 2000);
 				return;
 			}
 
-			const settings: ConversionSettings = {
-				scale: Number(formResult.scale) || defaultScale,
-				selectedUuids,
-				mergeIntoSingleMesh: false,
-				importTextures: Boolean(formResult.importTextures),
-			};
+			// Run AutoImportRig prompt and Smart Texture Downscaler asynchronously after closing picker
+			void (async () => {
+				const shouldImportRig = await resolveShouldImportRig(
+					rigInfo,
+					pluginSettings.rigImportBehavior
+				);
 
-			const stats = importParsedSceneIntoBlockbench(parsed, settings);
-			Blockbench.showQuickMessage(
-				`Imported ${stats.meshesCreated} mesh(es), ${stats.facesImported} faces, ${stats.texturesCreated} texture(s)`,
-				3000
-			);
+				const conversionSettings: ConversionSettings = {
+					scale: Number(formResult.scale) || pluginSettings.defaultImportScale,
+					selectedUuids,
+					mergeIntoSingleMesh: false,
+					importTextures: Boolean(formResult.importTextures),
+					textureDownscalePromptEnabled: pluginSettings.textureDownscalePromptEnabled,
+					textureMaxDimensionThreshold: pluginSettings.textureMaxDimensionThreshold,
+					textureDefaultResampling: pluginSettings.textureDefaultResampling,
+					importRig: shouldImportRig,
+					importAnimations: Boolean(formResult.importAnimations),
+					detectedRig: rigInfo,
+				};
+
+				const stats = await importParsedSceneIntoBlockbench(parsed, conversionSettings);
+				const summaryParts = [
+					`${stats.meshesCreated} mesh(es)`,
+					`${stats.facesImported} faces`,
+					`${stats.texturesCreated} texture(s)`,
+				];
+				if (stats.bonesCreated > 0) {
+					summaryParts.push(`${stats.bonesCreated} bone(s)`);
+				}
+				if (stats.animationsCreated > 0) {
+					summaryParts.push(`${stats.animationsCreated} animation(s)`);
+				}
+				Blockbench.showQuickMessage(`Imported ${summaryParts.join(', ')}`, 3200);
+			})();
 		},
 	});
 

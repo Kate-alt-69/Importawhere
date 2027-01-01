@@ -1,13 +1,27 @@
 /**
- * Three.js -> Blockbench Converter
+ * Three.js -> Blockbench Converter (`src/converter/three_to_blockbench.ts`)
  *
- * Translates selected meshes, materials, textures, and BVH skeletons from a
- * normalized Three.js scene into native Blockbench `Group`, `Mesh`, `MeshFace`,
- * and `Texture` objects—wrapped cleanly in a single Undo/Redo transaction.
+ * Translates selected meshes, materials, downscaled textures, skeletal rigs,
+ * and AnimationClips from a normalized Three.js scene into native Blockbench
+ * `Group`, `Mesh`, `MeshFace`, `Texture`, and `Animation` objects—wrapped
+ * cleanly in a single Undo/Redo transaction.
  */
 
 import * as THREE from 'three';
 import type { ParsedSceneResult } from '../loaders/loader_dispatcher';
+import type { TextureResamplingMode } from '../settings';
+import {
+	getThreeTextureDimensions,
+	processTextureCandidates,
+	promptForOversizedTextures,
+	type ProcessedTextureResult,
+	type TextureCandidate,
+} from '../ui/texture_prompt';
+import {
+	detectRigInScene,
+	importRigAndAnimationsIntoBlockbench,
+	type DetectedRigInfo,
+} from './rig_and_animation';
 
 export interface ConversionSettings {
 	/** Scale multiplier converting source units to Blockbench units (16 = 1 meter) */
@@ -18,6 +32,18 @@ export interface ConversionSettings {
 	mergeIntoSingleMesh: boolean;
 	/** Whether to import embedded base-color textures when available */
 	importTextures: boolean;
+	/** Whether to show the Smart Texture Downscaler prompt for oversized textures */
+	textureDownscalePromptEnabled: boolean;
+	/** Pixel threshold above which textures trigger the downscale prompt (default 1024) */
+	textureMaxDimensionThreshold: number;
+	/** Default HTML5 canvas resampling filter (Smooth bilinear vs Crisp nearest) */
+	textureDefaultResampling: TextureResamplingMode;
+	/** Whether to import detected skeletal rig bones */
+	importRig: boolean;
+	/** Whether to translate THREE.AnimationClip tracks into Blockbench Animations */
+	importAnimations: boolean;
+	/** Optional pre-computed rig detection snapshot from the import dialog */
+	detectedRig?: DetectedRigInfo;
 }
 
 export interface ConversionStats {
@@ -26,37 +52,8 @@ export interface ConversionStats {
 	facesImported: number;
 	texturesCreated: number;
 	bonesCreated: number;
-}
-
-/**
- * Extracts a Data URL from a Three.js Texture's underlying HTMLImageElement,
- * HTMLCanvasElement, or ImageBitmap so Blockbench can register it natively.
- */
-function extractTextureDataUrl(tex: THREE.Texture): string | null {
-	const img = tex.image as HTMLImageElement | HTMLCanvasElement | ImageBitmap | undefined;
-	if (!img) {
-		return null;
-	}
-
-	if (typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement) {
-		return img.toDataURL('image/png');
-	}
-
-	const width = 'naturalWidth' in img ? img.naturalWidth : img.width;
-	const height = 'naturalHeight' in img ? img.naturalHeight : img.height;
-	if (!width || !height) {
-		return null;
-	}
-
-	const canvas = document.createElement('canvas');
-	canvas.width = width;
-	canvas.height = height;
-	const ctx = canvas.getContext('2d');
-	if (!ctx) {
-		return null;
-	}
-	ctx.drawImage(img as CanvasImageSource, 0, 0);
-	return canvas.toDataURL('image/png');
+	animationsCreated: number;
+	keyframesCreated: number;
 }
 
 /**
@@ -72,6 +69,44 @@ function resolvePrimaryTexture(material: THREE.Material | THREE.Material[]): THR
 }
 
 /**
+ * Collects unique Three.js textures referenced by the user-selected meshes so
+ * they can be inspected and optionally downscaled before committing to Blockbench.
+ */
+function collectSelectedTextureCandidates(
+	root: THREE.Object3D,
+	selectedUuids: Set<string>
+): TextureCandidate[] {
+	const seen = new Map<string, TextureCandidate>();
+
+	root.traverse((obj) => {
+		if (!(obj as THREE.Mesh).isMesh || !selectedUuids.has(obj.uuid)) {
+			return;
+		}
+		const mesh = obj as THREE.Mesh;
+		if (!mesh.material) {
+			return;
+		}
+		const threeTex = resolvePrimaryTexture(mesh.material);
+		if (!threeTex || seen.has(threeTex.uuid)) {
+			return;
+		}
+		const dims = getThreeTextureDimensions(threeTex);
+		if (!dims) {
+			return;
+		}
+		seen.set(threeTex.uuid, {
+			uuid: threeTex.uuid,
+			name: threeTex.name || `${mesh.name || 'imported'}_tex.png`,
+			texture: threeTex,
+			width: dims.width,
+			height: dims.height,
+		});
+	});
+
+	return Array.from(seen.values());
+}
+
+/**
  * Converts a single Three.js Mesh into a Blockbench Mesh element.
  * Deduplicates shared positions within a tight epsilon to keep Blockbench meshes lightweight.
  */
@@ -79,6 +114,8 @@ function convertSingleMesh(
 	threeMesh: THREE.Mesh,
 	scale: number,
 	bbTexture: Texture | null,
+	textureWidth: number,
+	textureHeight: number,
 	parentGroup: Group,
 	stats: ConversionStats
 ): Mesh | null {
@@ -106,7 +143,7 @@ function convertSingleMesh(
 	const dedupMap = new Map<string, string>();
 	const verticesToAdd: Array<[number, number, number]> = [];
 
-	// Step 1: Transform every vertex into world space and deduplicate coincident points
+	// Transform every vertex into world space and deduplicate coincident points
 	for (let i = 0; i < posAttr.count; i++) {
 		tempVec.fromBufferAttribute(posAttr, i).applyMatrix4(worldMatrix).multiplyScalar(scale);
 		const hash = `${tempVec.x.toFixed(4)},${tempVec.y.toFixed(4)},${tempVec.z.toFixed(4)}`;
@@ -123,10 +160,10 @@ function convertSingleMesh(
 
 	stats.verticesImported += verticesToAdd.length;
 
-	// Step 2: Build Blockbench MeshFace triangles and map UV coordinates
+	// Build Blockbench MeshFace triangles and map UV coordinates using the final texture size
 	const triIndexCount = indexAttr ? indexAttr.count : posAttr.count;
-	const texWidth = bbTexture?.width || Project?.texture_width || 16;
-	const texHeight = bbTexture?.height || Project?.texture_height || 16;
+	const texWidth = textureWidth || bbTexture?.width || Project?.texture_width || 16;
+	const texHeight = textureHeight || bbTexture?.height || Project?.texture_height || 16;
 	const facesToAdd: MeshFace[] = [];
 
 	for (let i = 0; i + 2 < triIndexCount; i += 3) {
@@ -154,7 +191,7 @@ function convertSingleMesh(
 		const face = new MeshFace(bbMesh, {
 			vertices: [k0, k1, k2],
 			uv: uvRecord,
-			texture: bbTexture ? bbTexture.uuid : false,
+			texture: (bbTexture ? bbTexture.uuid : false) as unknown as Texture,
 		});
 		facesToAdd.push(face);
 	}
@@ -169,43 +206,33 @@ function convertSingleMesh(
 }
 
 /**
- * Recursively imports a BVH bone hierarchy as Blockbench Outliner Groups
- * so users can inspect or retarget motion-capture rigs.
- */
-function importBoneHierarchy(
-	bone: THREE.Bone,
-	scale: number,
-	parentGroup: Group,
-	stats: ConversionStats
-): void {
-	const worldPos = new THREE.Vector3();
-	bone.getWorldPosition(worldPos).multiplyScalar(scale);
-
-	const boneGroup = new Group({
-		name: bone.name || 'Bone',
-		origin: [worldPos.x, worldPos.y, worldPos.z],
-	}).init();
-	boneGroup.addTo(parentGroup);
-	stats.bonesCreated += 1;
-
-	for (const child of bone.children) {
-		if ((child as THREE.Bone).isBone) {
-			importBoneHierarchy(child as THREE.Bone, scale, boneGroup, stats);
-		}
-	}
-}
-
-/**
  * Imports the user-selected subset of a parsed Three.js scene into the active
  * Blockbench project (creating a Generic Model project if none is open).
+ * Runs the Smart Texture Downscaler prompt before committing textures and
+ * imports skeletal rigs + animations when requested.
  */
-export function importParsedSceneIntoBlockbench(
+export async function importParsedSceneIntoBlockbench(
 	parsed: ParsedSceneResult,
 	settings: ConversionSettings
-): ConversionStats {
+): Promise<ConversionStats> {
 	// Ensure Blockbench has an open project that supports free-form Meshes
 	if (!Project) {
 		Formats.free.new();
+	}
+
+	// Inspect and optionally downscale textures before entering the Undo transaction
+	let processedTextures = new Map<string, ProcessedTextureResult>();
+	if (settings.importTextures) {
+		const candidates = collectSelectedTextureCandidates(parsed.root, settings.selectedUuids);
+		if (candidates.length > 0) {
+			const decision = await promptForOversizedTextures(
+				candidates,
+				settings.textureMaxDimensionThreshold,
+				settings.textureDefaultResampling,
+				settings.textureDownscalePromptEnabled
+			);
+			processedTextures = processTextureCandidates(candidates, decision);
+		}
 	}
 
 	const stats: ConversionStats = {
@@ -214,17 +241,20 @@ export function importParsedSceneIntoBlockbench(
 		facesImported: 0,
 		texturesCreated: 0,
 		bonesCreated: 0,
+		animationsCreated: 0,
+		keyframesCreated: 0,
 	};
 
 	const createdElements: OutlinerElement[] = [];
 	const createdGroups: Group[] = [];
 	const createdTextures: Texture[] = [];
-	const textureCache = new Map<string, Texture>();
+	const textureCache = new Map<string, { bbTexture: Texture; width: number; height: number }>();
 
 	Undo.initEdit({
 		elements: createdElements,
 		groups: createdGroups,
 		textures: createdTextures,
+		collections: [],
 		outliner: true,
 	});
 
@@ -234,11 +264,21 @@ export function importParsedSceneIntoBlockbench(
 	rootGroup.addTo();
 	createdGroups.push(rootGroup);
 
-	// Import BVH skeleton if present and selected
-	if (parsed.skeleton && parsed.skeleton.bones.length > 0) {
-		const rootBone = parsed.skeleton.bones[0];
-		if (settings.selectedUuids.has(rootBone.uuid)) {
-			importBoneHierarchy(rootBone, settings.scale, rootGroup, stats);
+	// Import skeletal rig & animations when detected and approved
+	if (settings.importRig) {
+		const rigInfo = settings.detectedRig ?? detectRigInScene(parsed);
+		if (rigInfo.hasRig) {
+			const rigStats = importRigAndAnimationsIntoBlockbench(
+				parsed,
+				rigInfo,
+				settings.scale,
+				settings.importAnimations,
+				rootGroup,
+				createdGroups
+			);
+			stats.bonesCreated += rigStats.bonesCreated;
+			stats.animationsCreated += rigStats.animationsCreated;
+			stats.keyframesCreated += rigStats.keyframesCreated;
 		}
 	}
 
@@ -253,18 +293,30 @@ export function importParsedSceneIntoBlockbench(
 
 		const mesh = obj as THREE.Mesh;
 		let bbTexture: Texture | null = null;
+		let texWidth = Project?.texture_width || 16;
+		let texHeight = Project?.texture_height || 16;
 
 		if (settings.importTextures && mesh.material) {
 			const threeTex = resolvePrimaryTexture(mesh.material);
 			if (threeTex) {
-				bbTexture = textureCache.get(threeTex.uuid) ?? null;
-				if (!bbTexture) {
-					const dataUrl = extractTextureDataUrl(threeTex);
-					if (dataUrl) {
+				const cached = textureCache.get(threeTex.uuid);
+				if (cached) {
+					bbTexture = cached.bbTexture;
+					texWidth = cached.width;
+					texHeight = cached.height;
+				} else {
+					const processed = processedTextures.get(threeTex.uuid);
+					if (processed) {
 						bbTexture = new Texture({
-							name: threeTex.name || `${mesh.name || 'imported'}_tex.png`,
-						}).fromDataURL(dataUrl).add(false);
-						textureCache.set(threeTex.uuid, bbTexture);
+							name: processed.name,
+						}).fromDataURL(processed.dataUrl).add(false);
+						texWidth = processed.width;
+						texHeight = processed.height;
+						textureCache.set(threeTex.uuid, {
+							bbTexture,
+							width: texWidth,
+							height: texHeight,
+						});
 						createdTextures.push(bbTexture);
 						stats.texturesCreated += 1;
 					}
@@ -272,7 +324,15 @@ export function importParsedSceneIntoBlockbench(
 			}
 		}
 
-		const createdMesh = convertSingleMesh(mesh, settings.scale, bbTexture, rootGroup, stats);
+		const createdMesh = convertSingleMesh(
+			mesh,
+			settings.scale,
+			bbTexture,
+			texWidth,
+			texHeight,
+			rootGroup,
+			stats
+		);
 		if (createdMesh) {
 			createdElements.push(createdMesh);
 		}

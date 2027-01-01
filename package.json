@@ -1,10 +1,11 @@
 {
 	"name": "importawhere",
-	"version": "0.2.0",
-	"description": "Universal selective 3D importer & exporter for Blockbench with per-format menu options, category toggles (Environmental, Legacy, Printing, Voxel, Animation/2D), and an Advanced per-format toggle tab.",
+	"version": "0.3.0",
+	"description": "Self-hosted static universal selective 3D importer & exporter for Blockbench with Smart Texture Downscaler, AutoImportRig & Animation Importer, modular Expansion Card slot (expansion.001.card), and tabbed Settings UI.",
 	"type": "module",
 	"scripts": {
 		"build": "node build.mjs",
+		"build:card": "node build.mjs --card-only",
 		"dev": "node build.mjs --watch",
 		"typecheck": "tsc --noEmit"
 	},

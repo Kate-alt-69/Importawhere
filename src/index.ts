@@ -1,12 +1,14 @@
 /**
- * Importawhere — Universal Selective 3D Importer & Exporter for Blockbench
+ * Importawhere v0.3.0 — Universal Selective 3D Importer & Exporter for Blockbench
  *
- * Plugin Entry Point:
+ * Plugin Entry Point (`src/index.ts`):
+ * - Strictly static importer/exporter (no live file watching or auto-sync)
  * - Registers per-format Import options in File -> Import (or under an Importawhere submenu)
  * - Registers per-format Export options in File -> Export (GLB, GLTF, USDZ, OBJ, STL, PLY, JSON)
- * - Registers Importawhere Settings (Options tab + Advanced per-format tab + Bridge tab)
+ * - Loads installed `.card` Expansion Card archives from `<BlockbenchUserData>/importawhere/cards/`
+ *   on Desktop, gracefully disabling local card execution on Web/Mobile
+ * - Registers Importawhere Settings (Options tab + Advanced tab + Expansion Card tab)
  *   in File -> Preferences, Tools, and synced native Blockbench Settings
- * - Dynamically rebuilds menus and drag-and-drop filters immediately when settings change
  */
 
 import {
@@ -24,16 +26,22 @@ import {
 	saveSettings,
 	type ImportawhereSettings,
 } from './settings';
-import { parseWithThreeLoader } from './loaders/loader_dispatcher';
+import {
+	collectInspectableNodes,
+	parseWithThreeLoader,
+} from './loaders/loader_dispatcher';
 import { exportProjectWithOption } from './exporters/export_dispatcher';
 import { openSelectiveImportDialog } from './ui/import_dialog';
 import { openImportawhereSettingsDialog } from './ui/settings_dialog';
 import {
-	checkCompanionHealth,
-	extractSelectedViaCompanion,
-	inspectProjectViaCompanion,
-	showCompanionRequiredDialog,
-} from './bridge/companion_client';
+	clearLoadedExpansionCards,
+	getExpansionFileHandler,
+	IMPORTER_VERSION,
+	loadInstalledExpansionCards,
+	showExpansionCardRequiredDialog,
+	type ExpansionImportContext,
+} from './expansion/card_loader';
+import type { BlockbenchFileResult } from './types/blockbench_shim';
 
 const PLUGIN_ID = 'importawhere';
 const DRAG_HANDLER_ID = 'importawhere_drag_import';
@@ -47,46 +55,12 @@ let nativeSettings: Setting[] = [];
 let isSyncingNativeSettings = false;
 
 /**
- * Handles importing a native project file (e.g., `.blend`) via the local companion app.
- */
-async function handleCompanionProjectImport(filePath: string, fileName: string): Promise<void> {
-	const online = await checkCompanionHealth();
-	if (!online) {
-		showCompanionRequiredDialog(fileName);
-		return;
-	}
-
-	try {
-		const manifest = await inspectProjectViaCompanion(filePath);
-		const objectNames = manifest.items
-			.filter((item) => item.type === 'MESH' || item.type === 'ARMATURE')
-			.map((item) => item.name);
-
-		if (objectNames.length === 0) {
-			Blockbench.showQuickMessage(`No importable objects found in ${fileName}`, 2500);
-			return;
-		}
-
-		const glbBuffer = await extractSelectedViaCompanion(filePath, objectNames);
-		const glbFormat = getFormatForFilename('bridge.glb');
-		if (!glbFormat) {
-			return;
-		}
-		const parsed = await parseWithThreeLoader(fileName, glbFormat, glbBuffer);
-		openSelectiveImportDialog(parsed, settings.defaultImportScale);
-	} catch (err) {
-		console.error('[Importawhere] Companion import error:', err);
-		Blockbench.showMessageBox({
-			title: 'Importawhere Companion Error',
-			message: err instanceof Error ? err.message : String(err),
-		});
-	}
-}
-
-/**
  * Processes a single file returned by Blockbench.import or drag-and-drop.
+ * Routes Expansion Card formats to the loaded `.card` handler (or prompts the
+ * user to install `expansion.001.card` if missing) and all built-in formats to
+ * the Three.js loader dispatcher.
  */
-async function handleImportedFile(file: Filesystem.FileResult): Promise<void> {
+async function handleImportedFile(file: BlockbenchFileResult): Promise<void> {
 	const format = getFormatForFilename(file.name);
 	if (!format) {
 		Blockbench.showQuickMessage(`Importawhere: Unsupported file "${file.name}"`, 2500);
@@ -102,14 +76,50 @@ async function handleImportedFile(file: Filesystem.FileResult): Promise<void> {
 		return;
 	}
 
-	if (format.requiresCompanion) {
-		await handleCompanionProjectImport(file.path, file.name);
+	if (format.requiresExpansionCard) {
+		const cardHandler = getExpansionFileHandler(format.loaderKey);
+		if (!cardHandler) {
+			showExpansionCardRequiredDialog(file.name);
+			return;
+		}
+
+		const ctx: ExpansionImportContext = {
+			file,
+			format,
+			settings,
+			updateSettings(mutator) {
+				mutator(settings);
+				saveSettings(settings);
+				syncNativeSettingsFromState();
+			},
+			async parseGlbBuffer(fileName, buffer) {
+				const glbFormat = getFormatForFilename('expansion_export.glb');
+				if (!glbFormat) {
+					throw new Error('Built-in GLB format descriptor not found.');
+				}
+				return parseWithThreeLoader(fileName, glbFormat, buffer);
+			},
+			openSelectiveImport(parsed) {
+				openSelectiveImportDialog(parsed, settings);
+			},
+			collectNodes: collectInspectableNodes,
+		};
+
+		try {
+			await cardHandler(ctx);
+		} catch (err) {
+			console.error(`[Importawhere] Expansion Card import error (${file.name}):`, err);
+			Blockbench.showMessageBox({
+				title: 'Importawhere Expansion Card Error',
+				message: err instanceof Error ? err.message : String(err),
+			});
+		}
 		return;
 	}
 
 	try {
-		const parsed = await parseWithThreeLoader(file.name, format, file.content as ArrayBuffer | string);
-		openSelectiveImportDialog(parsed, settings.defaultImportScale);
+		const parsed = await parseWithThreeLoader(file.name, format, file.content);
+		openSelectiveImportDialog(parsed, settings);
 	} catch (err) {
 		console.error(`[Importawhere] Failed to parse ${file.name}:`, err);
 		Blockbench.showMessageBox({
@@ -133,7 +143,7 @@ function triggerSingleFormatImport(option: ImportFormatOption): void {
 		},
 		(files) => {
 			if (files && files.length > 0) {
-				void handleImportedFile(files[0]);
+				void handleImportedFile(files[0] as unknown as BlockbenchFileResult);
 			}
 		}
 	);
@@ -159,7 +169,7 @@ function triggerUniversalImportDialog(): void {
 		},
 		(files) => {
 			if (files && files.length > 0) {
-				void handleImportedFile(files[0]);
+				void handleImportedFile(files[0] as unknown as BlockbenchFileResult);
 			}
 		}
 	);
@@ -211,7 +221,7 @@ function syncMenusAndDragHandler(): void {
 	const enabledImports = getEnabledImportOptions(settings);
 	const enabledExports = getEnabledExportOptions(settings);
 
-	// --- Build Import Actions ---
+	// Build Import Actions
 	const importActions: Action[] = [];
 	if (settings.showUniversalImportAction && enabledImports.length > 0) {
 		const anyAction = new Action('importawhere_import_any', {
@@ -237,7 +247,7 @@ function syncMenusAndDragHandler(): void {
 		dynamicActions.push(action);
 	}
 
-	// --- Build Export Actions ---
+	// Build Export Actions
 	const exportActions: Action[] = [];
 	for (const opt of enabledExports) {
 		const action = new Action(`importawhere_export_${opt.id}`, {
@@ -253,7 +263,7 @@ function syncMenusAndDragHandler(): void {
 		dynamicActions.push(action);
 	}
 
-	// --- Mount into File -> Import and File -> Export ---
+	// Mount into File -> Import and File -> Export
 	if (settings.groupInSubmenu) {
 		if (importActions.length > 0) {
 			MenuBar.addAction(
@@ -286,21 +296,23 @@ function syncMenusAndDragHandler(): void {
 		}
 	}
 
-	// --- Sync Drag-and-Drop Handler to Enabled Extensions Only ---
+	// Sync Drag-and-Drop Handler to Enabled Extensions Only
 	Blockbench.removeDragHandler(DRAG_HANDLER_ID);
 	const dragExtensions = getEnabledImportExtensions(settings, false);
 	if (dragExtensions.length > 0) {
+		const dragCallback = ((files: BlockbenchFileResult[]) => {
+			if (files && files.length > 0) {
+				void handleImportedFile(files[0]);
+			}
+		}) as unknown as () => void;
+
 		Blockbench.addDragHandler(
 			DRAG_HANDLER_ID,
 			{
 				extensions: dragExtensions,
 				readtype: 'buffer',
 			},
-			(files) => {
-				if (files && files.length > 0) {
-					void handleImportedFile(files[0]);
-				}
-			}
+			dragCallback
 		);
 	}
 }
@@ -386,15 +398,17 @@ function registerNativeBlockbenchSettings(): void {
 	];
 }
 
-Plugin.register(PLUGIN_ID, {
+const PluginRegistry = Plugin as unknown as PluginStatic;
+
+PluginRegistry.register(PLUGIN_ID, {
 	title: 'Importawhere',
 	author: 'Kate-alt-69',
 	icon: 'view_in_ar',
-	description: 'Universal selective 3D importer & exporter for Blockbench with per-format File -> Import / Export options, category switches (Environmental, Legacy, Printing, Voxel, Animation/2D), and an Advanced per-format toggle tab.',
-	version: '0.2.0',
+	description: 'Universal static selective 3D importer & exporter for Blockbench with Smart Texture Downscaler, AutoImportRig & Animation Importer, Expansion Card slot, and tabbed Settings.',
+	version: IMPORTER_VERSION,
 	variant: 'both',
 	min_version: '4.10.0',
-	tags: ['Importer', 'Exporter', 'Mesh', 'Utility'],
+	tags: ['Importer', 'Exporter', 'Mesh'],
 
 	onload() {
 		settings = loadSettings();
@@ -403,7 +417,7 @@ Plugin.register(PLUGIN_ID, {
 		// Add dedicated Settings dialog trigger in both File -> Preferences and Tools
 		const openSettingsAction = new Action('importawhere_open_settings', {
 			name: 'Importawhere Settings...',
-			description: 'Configure Importawhere Options, Legacy/Environmental toggles, and per-format Advanced switches',
+			description: 'Configure Importawhere Options, Texture Downscaler, AutoImportRig, Advanced formats, and Expansion Card',
 			icon: 'tune',
 			category: 'tools',
 			click: () => openImportawhereSettingsDialog(settings, applyUpdatedSettings),
@@ -413,10 +427,14 @@ Plugin.register(PLUGIN_ID, {
 		staticActions.push(openSettingsAction);
 
 		syncMenusAndDragHandler();
+
+		// Load installed Expansion Card archive (if present on Desktop)
+		void loadInstalledExpansionCards();
 	},
 
 	onunload() {
 		clearDynamicMenuItems();
+		clearLoadedExpansionCards();
 		for (const action of staticActions) {
 			action.delete();
 		}

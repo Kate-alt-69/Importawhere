@@ -1,9 +1,11 @@
 /**
- * Three.js Loader Dispatcher
+ * Three.js Loader Dispatcher (`src/loaders/loader_dispatcher.ts`)
  *
  * Normalizes 18+ distinct Three.js addon loaders—each with different return shapes
  * (Group, Scene, BufferGeometry, VOX chunks, BVH skeleton, SVG paths)—into a single
  * clean `ParsedSceneResult` containing a root `THREE.Group` and optional animation clips.
+ * When an Expansion Card is installed, automatically attaches Draco/Meshopt decoders
+ * onto `GLTFLoader` via `applyCardGltfEnhancers`.
  */
 
 import * as THREE from 'three';
@@ -19,7 +21,7 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
 import { AMFLoader } from 'three/addons/loaders/AMFLoader.js';
-import { VOXLoader, VOXMesh } from 'three/addons/loaders/VOXLoader.js';
+import { VOXLoader, VOXMesh, type Chunk as VoxChunk } from 'three/addons/loaders/VOXLoader.js';
 import { LDrawLoader } from 'three/addons/loaders/LDrawLoader.js';
 import { MD2Loader } from 'three/addons/loaders/MD2Loader.js';
 import { KMZLoader } from 'three/addons/loaders/KMZLoader.js';
@@ -27,6 +29,7 @@ import { BVHLoader } from 'three/addons/loaders/BVHLoader.js';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 
 import type { FormatDescriptor } from '../formats';
+import { applyCardGltfEnhancers } from '../expansion/card_loader';
 
 /** Metadata summary for a single selectable node discovered in a parsed 3D file */
 export interface InspectableNode {
@@ -38,7 +41,7 @@ export interface InspectableNode {
 	object: THREE.Object3D;
 }
 
-/** Normalized output from any Three.js loader */
+/** Normalized output from any Three.js loader or Expansion Card static parser */
 export interface ParsedSceneResult {
 	filename: string;
 	format: FormatDescriptor;
@@ -54,22 +57,27 @@ export interface ParseOptions {
 }
 
 /**
- * Safely converts Node Buffer / Uint8Array / ArrayBuffer / string into an ArrayBuffer.
+ * Safely converts Node Buffer / Uint8Array / ArrayBuffer / string into a strict ArrayBuffer.
  */
-function toArrayBuffer(raw: string | ArrayBuffer | ArrayBufferView): ArrayBuffer {
+export function toArrayBuffer(raw: string | ArrayBuffer | ArrayBufferView): ArrayBuffer {
 	if (raw instanceof ArrayBuffer) {
 		return raw;
 	}
 	if (ArrayBuffer.isView(raw)) {
-		return raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+		const copy = new Uint8Array(raw.byteLength);
+		copy.set(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
+		return copy.buffer;
 	}
-	return new TextEncoder().encode(raw).buffer;
+	const encoded = new TextEncoder().encode(raw);
+	const copy = new Uint8Array(encoded.byteLength);
+	copy.set(encoded);
+	return copy.buffer;
 }
 
 /**
  * Safely decodes binary or string input into UTF-8 text for ASCII-based loaders.
  */
-function toUtf8Text(raw: string | ArrayBuffer | ArrayBufferView): string {
+export function toUtf8Text(raw: string | ArrayBuffer | ArrayBufferView): string {
 	if (typeof raw === 'string') {
 		return raw;
 	}
@@ -215,6 +223,8 @@ export async function parseWithThreeLoader(
 	switch (format.loaderKey) {
 		case 'gltf': {
 			const loader = new GLTFLoader();
+			// Attach Draco / Meshopt decoders when the Expansion Card is installed
+			applyCardGltfEnhancers(loader);
 			const data = format.readType === 'buffer'
 				? toArrayBuffer(rawContent)
 				: toUtf8Text(rawContent);
@@ -316,7 +326,7 @@ export async function parseWithThreeLoader(
 
 		case 'vox': {
 			const loader = new VOXLoader();
-			const chunks = loader.parse(toArrayBuffer(rawContent));
+			const chunks = loader.parse(toArrayBuffer(rawContent)) as VoxChunk[];
 			chunks.forEach((chunk, index) => {
 				const voxMesh = new VOXMesh(chunk);
 				voxMesh.name = `${baseName}_voxel_${index}`;
@@ -328,7 +338,7 @@ export async function parseWithThreeLoader(
 		case 'ldraw': {
 			const loader = new LDrawLoader();
 			const ldrawGroup = await new Promise<THREE.Group>((resolve, reject) => {
-				loader.parse(toUtf8Text(rawContent), resolve, reject);
+				loader.parse(toUtf8Text(rawContent), '', resolve, reject);
 			});
 			root.add(ldrawGroup);
 			break;

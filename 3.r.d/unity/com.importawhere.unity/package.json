@@ -1,0 +1,11 @@
+{
+	"name": "com.importawhere.unity",
+	"version": "0.3.0",
+	"displayName": "Importawhere (iw) — Universal Static 3D Importer & Exporter",
+	"description": "Adds native Unity ScriptedImporters for .bbmodel, .vox, .rbxmx, and .md2 plus a clean Export Preview Window with live selection stats and .bbmodel/.obj/.json export.",
+	"unity": "2021.3",
+	"author": {
+		"name": "Kate-alt-69",
+		"url": "https://github.com/Kate-alt-69/Importawhere"
+	}
+}

@@ -1,5 +1,5 @@
 /**
- * Three.js Export Dispatcher
+ * Three.js Export Dispatcher (`src/exporters/export_dispatcher.ts`)
  *
  * Converts the active Blockbench project's visible Cubes and Meshes into a
  * clean Three.js `THREE.Group` (with standard materials so every exporter works
@@ -53,7 +53,7 @@ function buildExportGroupFromProject(scaleDivisor: number): THREE.Group {
 
 	const elements = (Outliner?.elements ?? []) as Array<OutlinerElement & { mesh?: THREE.Mesh }>;
 	for (const el of elements) {
-		if (!el.visibility || !el.mesh || !el.mesh.geometry) {
+		if (el.visibility === false || !el.mesh || !el.mesh.geometry) {
 			continue;
 		}
 
@@ -177,6 +177,6 @@ export async function exportProjectWithOption(
 		extensions: [option.extension],
 		name: modelName,
 		content: payload as unknown as string,
-		savetype: option.isBinary ? 'binary' : 'text',
+		savetype: (option.isBinary ? 'binary' : 'text') as unknown as WriteType,
 	});
 }

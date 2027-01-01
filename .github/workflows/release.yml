@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g., 0.2.0 or v0.2.0)"
+        description: "Release version (e.g., 0.3.0 or v0.3.0)"
         required: true
         type: string
-        default: "0.2.0"
+        default: "0.3.0"
       prerelease:
         description: "Mark as pre-release"
         required: false
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   release:
-    name: Build & Publish Release
+    name: Build & Publish Self-Hosted Release
     runs-on: ubuntu-latest
 
     steps:
@@ -32,7 +32,14 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Install dependencies
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
         run: |
           if [ -f package-lock.json ]; then
             npm ci
@@ -40,15 +47,19 @@ jobs:
             npm install
           fi
 
-      - name: Build plugin bundle (checks 2 MB Blockbench store cap)
+      - name: Typecheck Blockbench plugin and Expansion Card
+        run: npm run typecheck
+
+      - name: Build Blockbench plugin and expansion.001.card
         run: npm run build
 
-      - name: Package Blockbench Plugin Store archive
+      - name: Build all third-party platform plugins under 3.r.d/
         run: |
-          mkdir -p release-assets/importawhere
-          cp dist/importawhere.js about.md LICENSE.md release-assets/importawhere/
-          cp -r src release-assets/importawhere/src
-          (cd release-assets && zip -r ../dist/importawhere-store-bundle.zip importawhere)
+          python3 3.r.d/blender/plugin-build.py
+          python3 3.r.d/godot/plugin-build.py
+          python3 3.r.d/unity/plugin-build.py
+          python3 3.r.d/unreal/plugin-build.py
+          python3 3.r.d/roblox/plugin-build.py
 
       - name: Normalize release tag
         id: tag
@@ -68,5 +79,12 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            dist/importawhere.js
-            dist/importawhere-store-bundle.zip
+            dist/blockbench-importawhere.js
+            dist/expansion.001.card
+            dist/blender-importawhere.001.zip
+            dist/godot-importawhere.001.zip
+            dist/unity-importawhere.001.zip
+            dist/unreal-importawhere.001.zip
+            dist/roblox-importawhere.001.zip
+            expansion/setup.py
+            expansion/setup.js

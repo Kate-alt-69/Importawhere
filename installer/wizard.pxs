@@ -1,0 +1,222 @@
+{
+	"$schema": "https://kastrick.dev/schemas/packagex-pxs-ui-v1.json",
+	"engine": "packagex-schema",
+	"target": "cross-os.native",
+	"windowsBackend": "winlook.wl_ui",
+	"theme": "winlook.dark",
+	"headlessFallback": "tui",
+	"window": {
+		"title": "{{package.name}} Setup",
+		"width": 680,
+		"height": 500,
+		"resizable": false
+	},
+	"stateBindings": {
+		"welcome": "WelcomePage",
+		"checking_env": "ProgressPage",
+		"extracting_files": "ProgressPage",
+		"updating_path": "ProgressPage",
+		"rolling_back": "ProgressPage",
+		"error_rolled_back": "ErrorPage",
+		"finished": "FinishPage"
+	},
+	"screens": {
+		"WelcomePage": {
+			"layout": "Column",
+			"padding": 24,
+			"gap": 14,
+			"children": [
+				{
+					"component": "Heading",
+					"props": {
+						"level": 1,
+						"text": "Install {{package.name}} v{{package.version}}"
+					}
+				},
+				{
+					"component": "Text",
+					"props": {
+						"text": "Published by {{package.publisher}}. Installs static 3D importer/exporter plugins into software already installed on this computer (never installs third-party apps)."
+					}
+				},
+				{
+					"component": "Checkbox",
+					"props": {
+						"label": "Blockbench Desktop (blockbench-importawhere.js + expansion.001.card)",
+						"bind": "targets.blockbench",
+						"default": true
+					}
+				},
+				{
+					"component": "Checkbox",
+					"props": {
+						"label": "Blender 3.0–5.x (blender-importawhere.001.zip)",
+						"bind": "targets.blender",
+						"default": true
+					}
+				},
+				{
+					"component": "Checkbox",
+					"props": {
+						"label": "Roblox Studio (roblox-importawhere.001.zip)",
+						"bind": "targets.roblox",
+						"default": true
+					}
+				},
+				{
+					"component": "DirectoryPicker",
+					"props": {
+						"label": "Importawhere Payload & Cache Directory",
+						"bind": "assembly.install_dir",
+						"enabled": "{{assembly.allow_user_dir_override}}"
+					}
+				},
+				{
+					"component": "Row",
+					"align": "end",
+					"gap": 12,
+					"children": [
+						{
+							"component": "Button",
+							"props": {
+								"label": "Cancel",
+								"action": "exit"
+							}
+						},
+						{
+							"component": "Button",
+							"props": {
+								"label": "Install",
+								"variant": "primary",
+								"action": "start_install"
+							}
+						}
+					]
+				}
+			]
+		},
+		"ProgressPage": {
+			"layout": "Column",
+			"padding": 24,
+			"gap": 16,
+			"children": [
+				{
+					"component": "Heading",
+					"props": {
+						"level": 2,
+						"text": "Installing {{package.name}}..."
+					}
+				},
+				{
+					"component": "Text",
+					"props": {
+						"bind": "runtime.current_step_label"
+					}
+				},
+				{
+					"component": "ProgressBar",
+					"props": {
+						"bind": "runtime.progress_percent",
+						"min": 0,
+						"max": 100
+					}
+				},
+				{
+					"component": "LogViewer",
+					"props": {
+						"bind": "runtime.log_lines",
+						"height": 200
+					}
+				},
+				{
+					"component": "Row",
+					"align": "end",
+					"children": [
+						{
+							"component": "Button",
+							"props": {
+								"label": "Cancel",
+								"action": "cancel_install"
+							}
+						}
+					]
+				}
+			]
+		},
+		"ErrorPage": {
+			"layout": "Column",
+			"padding": 24,
+			"gap": 16,
+			"children": [
+				{
+					"component": "Heading",
+					"props": {
+						"level": 2,
+						"text": "Installation Rolled Back"
+					}
+				},
+				{
+					"component": "Text",
+					"props": {
+						"bind": "runtime.error_message"
+					}
+				},
+				{
+					"component": "LogViewer",
+					"props": {
+						"bind": "runtime.log_lines",
+						"height": 180
+					}
+				},
+				{
+					"component": "Row",
+					"align": "end",
+					"children": [
+						{
+							"component": "Button",
+							"props": {
+								"label": "Close",
+								"variant": "primary",
+								"action": "exit"
+							}
+						}
+					]
+				}
+			]
+		},
+		"FinishPage": {
+			"layout": "Column",
+			"padding": 24,
+			"gap": 16,
+			"children": [
+				{
+					"component": "Heading",
+					"props": {
+						"level": 1,
+						"text": "{{package.name}} Installed"
+					}
+				},
+				{
+					"component": "Text",
+					"props": {
+						"text": "Importawhere plugins and the Expansion Card are installed. Restart Blockbench, Blender, or Roblox Studio to activate them. Project-scoped zips for Godot, Unity, and Unreal are also available in your Importawhere payload folder."
+					}
+				},
+				{
+					"component": "Row",
+					"align": "end",
+					"children": [
+						{
+							"component": "Button",
+							"props": {
+								"label": "Finish",
+								"variant": "primary",
+								"action": "exit"
+							}
+						}
+					]
+				}
+			]
+		}
+	}
+}

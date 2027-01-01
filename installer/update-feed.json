@@ -1,0 +1,17 @@
+{
+	"release": {
+		"version": "0.3.0",
+		"priority": "normal",
+		"url": "https://github.com/Kate-alt-69/Importawhere/releases/latest",
+		"sha": "PENDING_RELEASE_SHA256"
+	},
+	"assets": {
+		"blockbench_plugin": "https://github.com/Kate-alt-69/Importawhere/releases/latest/download/blockbench-importawhere.js",
+		"blockbench_card": "https://github.com/Kate-alt-69/Importawhere/releases/latest/download/expansion.001.card",
+		"blender": "https://github.com/Kate-alt-69/Importawhere/releases/latest/download/blender-importawhere.001.zip",
+		"godot": "https://github.com/Kate-alt-69/Importawhere/releases/latest/download/godot-importawhere.001.zip",
+		"unity": "https://github.com/Kate-alt-69/Importawhere/releases/latest/download/unity-importawhere.001.zip",
+		"unreal": "https://github.com/Kate-alt-69/Importawhere/releases/latest/download/unreal-importawhere.001.zip",
+		"roblox": "https://github.com/Kate-alt-69/Importawhere/releases/latest/download/roblox-importawhere.001.zip"
+	}
+}

@@ -1,0 +1,8 @@
+{
+	"name": "com.importawhere.unity.Editor",
+	"rootNamespace": "Importawhere.Unity",
+	"includePlatforms": [
+		"Editor"
+	],
+	"autoReferenced": true
+}

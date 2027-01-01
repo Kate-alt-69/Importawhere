@@ -1,0 +1,17 @@
+{
+	"card_id": "importawhere.expansion.001",
+	"revision": "001",
+	"version": "0.0.1",
+	"min_importawhere_version": "0.3.0",
+	"display_name": "Importawhere Expansion Card (Rev 001)",
+	"description": "Adds native static .blend parsing (2.63-5.x), Append-style virtual folder browsing, installed-software headless hooks, Draco/Meshopt decompression, extended texture unpacking, and direct parsers for .vrm, .ma, .pmx/.vmd, and .rbxmx.",
+	"entry": "card_bundle.js",
+	"modules": [
+		"Native .blend Static Parser (2.63-5.x + SDNA)",
+		"Blender Append-Style Virtual Folder Browser",
+		"Installed-Software Headless Hooks (Blender, C4D, Houdini, Maya, 3ds Max)",
+		"Draco & Meshopt .glb Decoders",
+		"Extended Texture Unpacker (.dds, .tga, .ktx2, .psd, .webp) + Atlas Packer",
+		"Extra Project Parsers (.vrm, .ma, .pmx/.vmd, .rbxmx)"
+	]
+}
